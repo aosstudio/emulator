@@ -48,7 +48,8 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv \
     --bind "$work" /work --ro-bind "$work/source" /work/source \
     --bind "$work/tmp" /tmp --chdir /work/source/tools/netsim \
     --setenv HOME /work/home --setenv PATH /usr/bin:/bin \
-    --setenv JAVA_HOME /work/jdk --setenv LC_ALL C.UTF-8 -- \
+    --setenv JAVA_HOME /work/jdk --setenv LC_ALL C.UTF-8 --setenv TZ UTC \
+    --setenv SOURCE_DATE_EPOCH "${SOURCE_DATE_EPOCH:?}" -- \
     /bin/bash -c '
       set -euo pipefail
       python3 -m http.server 39837 --bind 127.0.0.1 --directory /work/dist >/work/mirror.log 2>&1 &
@@ -107,5 +108,5 @@ while IFS= read -r -d '' directory; do
     done
 done < <(find "$work/source/external/rust" "$work/source/third_party/rust" -name Cargo.toml -printf '%h\0')
 mkdir -p out/components
-tar -C "$work/stage" -I 'zstd -T2 -3' -cf "$work/netsim.tar.zst" netsim
+bash scripts/archive-component.sh "$work/stage" "$work/netsim.tar.zst" netsim
 mv -f "$work/netsim.tar.zst" out/components/netsim.tar.zst

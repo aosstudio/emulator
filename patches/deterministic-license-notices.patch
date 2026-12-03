@@ -1,0 +1,20 @@
+--- a/android/build/python/aemu/licensing.py
++++ b/android/build/python/aemu/licensing.py
+@@ -48,7 +48,7 @@
+
+     def to_csv(self):
+         return "{}, {}, {}, {}, {}".format(
+-            self.name, self.license_url, self.spdx, " ".join(self.exes), self.source_url
++            self.name, self.license_url, self.spdx, " ".join(sorted(self.exes)), self.source_url
+         )
+
+     def __str__(self):
+@@ -170,7 +170,7 @@
+         return names
+
+     def licenses(self):
+-        return [self.license_from_name(x) for x in self.shipped_license_names]
++        return [self.license_from_name(x) for x in sorted(self.shipped_license_names)]
+
+     def _read_cmake_file(self, fname):
+         with codecs.open(fname, "r", "utf-8") as nfile:

@@ -23,7 +23,7 @@ AS=as
 LD=ld
 OBJCOPY=objcopy
 PYTHON=python3
-CFLAGS=-O2 -std=gnu99
+CFLAGS=-O2 -std=gnu99 -ffile-prefix-map=$work=/usr/src/aosstudio-emulator
 CFLAGS_NOPIE=-fno-pie
 LDFLAGS_NOPIE=-no-pie
 LD_I386_EMULATION=elf_i386
@@ -35,11 +35,12 @@ install -m 644 "$qemu/COPYING" "$notices/QEMU-GPL-2.0.txt"
 
 bios="$src/seabios"
 printf '1.17.0\n' > "$bios/.version"
+seabios_make=(make -C "$bios" PYTHON=python3 EXTRAVERSION=-aosstudio)
 build="$work/seabios"
 mkdir -p "$build"
 printf 'CONFIG_QEMU=y\nCONFIG_ROM_SIZE=256\n' > "$build/.config"
-make -C "$bios" PYTHON=python3 OUT="$build/" KCONFIG_CONFIG="$build/.config" olddefconfig
-make -C "$bios" PYTHON=python3 OUT="$build/" KCONFIG_CONFIG="$build/.config" -j "$jobs"
+"${seabios_make[@]}" OUT="$build/" KCONFIG_CONFIG="$build/.config" olddefconfig
+"${seabios_make[@]}" OUT="$build/" KCONFIG_CONFIG="$build/.config" -j "$jobs"
 test "$(stat -c %s "$build/bios.bin")" -eq $((256 * 1024))
 # QEMU names the default and fallback BIOS separately.
 install -m 644 "$build/bios.bin" "$roms/bios-256k.bin"
@@ -58,14 +59,15 @@ for video in cirrus stdvga virtio; do
                 ;;
         esac
     } > "$build/.config"
-    make -C "$bios" PYTHON=python3 OUT="$build/" KCONFIG_CONFIG="$build/.config" olddefconfig
-    make -C "$bios" PYTHON=python3 OUT="$build/" KCONFIG_CONFIG="$build/.config" -j "$jobs" "$build/vgabios.bin"
+    "${seabios_make[@]}" OUT="$build/" KCONFIG_CONFIG="$build/.config" olddefconfig
+    "${seabios_make[@]}" OUT="$build/" KCONFIG_CONFIG="$build/.config" -j "$jobs" "$build/vgabios.bin"
     install -m 644 "$build/vgabios.bin" "$roms/vgabios-$video.bin"
 done
 install -m 644 "$bios/COPYING" "$notices/SeaBIOS-COPYING"
 install -m 644 "$bios/COPYING.LESSER" "$notices/SeaBIOS-COPYING.LESSER"
 
 ipxe="$src/ipxe/src"
+path_map="$work=/usr/src/aosstudio-emulator"
 products=(1af41000 8086100e 808610d3)
 rom_names=(virtio e1000 e1000e)
 for architecture in bin bin-i386-efi bin-x86_64-efi; do
@@ -73,7 +75,9 @@ for architecture in bin bin-i386-efi bin-x86_64-efi; do
     if [[ "$architecture" = bin ]]; then suffix=rom; fi
     targets=()
     for product in "${products[@]}"; do targets+=("$architecture/$product.$suffix"); done
-    make -C "$ipxe" -j "$jobs" NO_WERROR=1 CC='gcc -std=gnu11' CONFIG=qemu "${targets[@]}"
+    make -C "$ipxe" -j "$jobs" NO_WERROR=1 CC='gcc -std=gnu11' CONFIG=qemu \
+        EXTRA_CFLAGS="-ffile-prefix-map=$path_map" EXTRA_ASFLAGS="--debug-prefix-map $path_map" \
+        "${targets[@]}"
 done
 efi="$src/efirom-edk2/BaseTools/Source/C"
 make -C "$efi/Common" -j "$jobs" ARCH=X64
@@ -90,5 +94,5 @@ done
 install -m 644 "$src/efirom-edk2/License.txt" "$notices/EDK-II-License.txt"
 [[ $(find "$roms" -maxdepth 1 -type f | wc -l) = 12 ]]
 mkdir -p out/components
-tar -C "$work/stage" -I 'zstd -T2 -3' -cf "$work/firmware.tar.zst" firmware
+bash scripts/archive-component.sh "$work/stage" "$work/firmware.tar.zst" firmware
 mv -f "$work/firmware.tar.zst" out/components/firmware.tar.zst

@@ -6,6 +6,13 @@ if(PROJECT_NAME STREQUAL "Android-Emulator")
   set(RUNTIME_OS_PROPERTIES
       "LINK_FLAGS>=-Wl,-rpath,'$ORIGIN/lib64:$ORIGIN' -Wl,--disable-new-dtags")
 
+  # Clang retains absolute paths in nested gRPC template type names in DWARF.
+  cmake_language(DEFER CALL target_compile_options grpc PRIVATE -g0)
+
+  # Keep GUI QEMU's discarded DWARF out of the release build IDs.
+  cmake_language(DEFER CALL target_link_options qemu-system-x86_64 PRIVATE LINKER:--strip-debug)
+  cmake_language(DEFER CALL target_link_options qemu-system-aarch64 PRIVATE LINKER:--strip-debug)
+
   include(CMakePushCheckState)
   include(CheckSymbolExists)
   cmake_push_check_state(RESET)

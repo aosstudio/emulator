@@ -1,16 +1,16 @@
 import argparse
 from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
 import hashlib
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
 from typing import TypedDict
+
+from build_common.fetch import fetch_verified, sha256_file
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "out/inputs"
@@ -30,9 +30,14 @@ class Input(TypedDict, total=False):
     license: str
 
 
-def sha256(path: Path) -> str:
-    with path.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
+class ReleaseAsset(Input):
+    name: str
+
+
+def source_epoch() -> int:
+    return int(
+        json.loads((ROOT / "locks/sources.json").read_text())["source_date_epoch"]
+    )
 
 
 def tree_sha256(path: Path) -> str:
@@ -61,61 +66,34 @@ def tree_sha256(path: Path) -> str:
     ).hexdigest()
 
 
-def download(url: str, path: Path) -> None:
-    subprocess.run(
-        [
-            "curl",
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--location",
-            "--retry",
-            "3",
-            "--connect-timeout",
-            "30",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "--output",
-            str(path),
-            url,
-        ],
-        check=True,
-    )
-
-
 def fetch(destination: Path, entry: Input) -> None:
     if "tree_sha256" in entry:
         digest, expected = tree_sha256, entry["tree_sha256"]
     else:
-        digest, expected = sha256, entry["sha256"]
-    if destination.is_file():
-        with suppress(EOFError, tarfile.ReadError):
-            if digest(destination) == expected:
-                return
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".fetch-", dir=destination.parent) as work:
-        candidate = Path(work) / "download"
-        for attempt in range(1, 4):
-            download(entry["url"], candidate)
-            if entry.get("encoding") == "base64":
-                candidate.write_bytes(b64decode(candidate.read_bytes()))
-            try:
-                actual = digest(candidate)
-            except (EOFError, tarfile.ReadError) as error:
-                if attempt == 3:
-                    raise ValueError(
-                        f"Incomplete archive from {entry['url']}"
-                    ) from error
-                print(
-                    f"Retrying incomplete archive from {entry['url']}", file=sys.stderr
-                )
-                continue
-            if actual != expected:
-                raise ValueError(f"SHA-256 mismatch for {entry['url']}")
-            candidate.replace(destination)
-            print(f"Fetched {destination.name}", flush=True)
+        digest, expected = sha256_file, entry["sha256"]
+
+    def checksum(path: Path) -> str:
+        try:
+            return digest(path)
+        except (EOFError, tarfile.ReadError):
+            if path == destination:
+                return ""
+            raise
+
+    for attempt in range(1, 4):
+        try:
+            fetch_verified(
+                destination,
+                entry["url"],
+                expected,
+                checksum=checksum,
+                transform=b64decode if entry.get("encoding") == "base64" else None,
+            )
+        except (EOFError, tarfile.ReadError) as error:
+            if attempt == 3:
+                raise ValueError(f"Incomplete archive from {entry['url']}") from error
+            print(f"Retrying incomplete archive from {entry['url']}", file=sys.stderr)
+        else:
             return
 
 
