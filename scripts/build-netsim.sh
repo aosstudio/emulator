@@ -98,8 +98,7 @@ install -D -m 644 "$work/source/third_party/libslirp/COPYRIGHT" \
 install -D -m 644 "$work/source/packages/modules/Nfc/libnfc-nci/tools/casimir/LICENSE" \
     "$stage/licenses/casimir/LICENSE"
 while IFS= read -r -d '' directory; do
-    crate=${directory##*/}
-    notice_dir="$stage/licenses/$crate"
+    notice_dir="$stage/licenses/${directory#"$work/source/"}"
     for notice in "$directory"/{LICENSE*,COPYING*,NOTICE*,UNLICENSE*}; do
         if [[ -f "$notice" ]]; then
             mkdir -p "$notice_dir"
