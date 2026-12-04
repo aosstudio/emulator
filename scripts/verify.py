@@ -7,12 +7,12 @@ import signal
 import subprocess
 import sys
 import tarfile
-from tempfile import TemporaryDirectory, mkdtemp
+from tempfile import mkdtemp
 from typing import TypedDict
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from inputs import ROOT, Input, download, fetch
+from inputs import ROOT, Input, ReleaseAsset, fetch_all
 from package import ASSET, VERSION
 
 OUT = ROOT / "out"
@@ -21,22 +21,9 @@ CACHE = OUT / "verify-inputs"
 
 class Verification(TypedDict):
     sdk_source: Input
-    sdk: str
-    jdk: str
-    guest_kernel: str
-
-
-def nightly(repo: str, name: str) -> Path:
-    path = CACHE / name
-    if not path.is_file():
-        with TemporaryDirectory(dir=CACHE) as work:
-            candidate = Path(work) / name
-            download(
-                f"https://github.com/aosstudio/{repo}/releases/download/latest/{name}",
-                candidate,
-            )
-            candidate.replace(path)
-    return path
+    sdk: ReleaseAsset
+    jdk: ReleaseAsset
+    guest_kernel: ReleaseAsset
 
 
 def add_emulator(feed: Path, archive: Path) -> None:
@@ -75,12 +62,11 @@ def add_emulator(feed: Path, archive: Path) -> None:
 
 def install(work: Path, archive: Path, inputs: Verification) -> Path:
     source_archive = CACHE / "sdk-source.tar.gz"
-    fetch(source_archive, inputs["sdk_source"])
     with tarfile.open(source_archive) as bundle:
         bundle.extractall(work, filter="data")
     (source,) = work.glob("sdk-*")
-    for repo, filename in (("sdk", inputs["sdk"]), ("jdk", inputs["jdk"])):
-        with tarfile.open(nightly(repo, filename)) as bundle:
+    for repo, entry in (("sdk", inputs["sdk"]), ("jdk", inputs["jdk"])):
+        with tarfile.open(CACHE / entry["name"]) as bundle:
             bundle.extractall(work / repo, filter="data")
     feed = work / "sdk/feed"
     add_emulator(feed, archive)
@@ -272,9 +258,20 @@ def main() -> None:
     if not archive.is_file():
         raise FileNotFoundError(f"Build the emulator before verification: {archive}")
     inputs: Verification = json.loads((ROOT / "locks/verification.json").read_text())
+    fetch_all(
+        [(CACHE / "sdk-source.tar.gz", inputs["sdk_source"])]
+        + [
+            (CACHE / entry["name"], entry)
+            for entry in (inputs["sdk"], inputs["jdk"], inputs["guest_kernel"])
+        ]
+    )
     work = Path(mkdtemp(prefix="verify.", dir=OUT))
     print(f"Verification directory: {work}", flush=True)
     emulator = install(work, archive, inputs)
+    subprocess.run(
+        ["bash", ROOT / "build-common/scripts/check-x86-64-baseline.sh", emulator],
+        check=True,
+    )
     environment = os.environ | {"HOME": str(work), "ANDROID_HOME": str(emulator.parent)}
     version = subprocess.check_output(
         [emulator / "emulator", "-version"],
@@ -289,7 +286,7 @@ def main() -> None:
     image = work / "probe.qcow2"
     subprocess.run([qemu_img, "create", "-f", "qcow2", image, "8M"], check=True)
     subprocess.run([qemu_img, "check", image], check=True)
-    boot(work, emulator, nightly("guest-kernel", inputs["guest_kernel"]))
+    boot(work, emulator, CACHE / inputs["guest_kernel"]["name"])
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ export CC=/usr/bin/clang-21 CXX=/usr/bin/clang++-21
 cmake_options=(
     -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.10
     -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_PREFIX_PATH="$prefix"
+    -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
     -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DUPDATE_DEPS=OFF -DBUILD_TESTS=OFF
 )
 
@@ -46,7 +47,7 @@ case "$component" in
             exit 1
         fi
         if ! mesa_python=$("$python" -c 'import sys; import mako, packaging.version, yaml; print(sys.executable)'); then
-            printf 'Install ci/mesa-requirements.txt into the Python environment selected by PYTHON.\n' >&2
+            printf 'Install the Mesa host dependencies for the Python selected by PYTHON.\n' >&2
             exit 1
         fi
         ;;
@@ -90,7 +91,8 @@ case "$component" in
         apply_one swiftshader-vulkan swiftshader-llvm-signals-cstdint
         apply_one swiftshader-vulkan swiftshader-lru-cache-cstdint
         cmake -S "$src/swiftshader-vulkan" -B "$work/swiftshader-vulkan" "${cmake_options[@]}" \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS=-Wno-deprecated-declarations \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_FLAGS="${CXXFLAGS:-} -Wno-deprecated-declarations" \
             -DSWIFTSHADER_BUILD_TESTS=OFF -DSWIFTSHADER_WARNINGS_AS_ERRORS=OFF -DSPIRV_WERROR=OFF
         cmake --build "$work/swiftshader-vulkan" --parallel "$jobs" --target vk_swiftshader
         install -s -m 755 "$work/swiftshader-vulkan/libvk_swiftshader.so" "$vulkan/icds/"
@@ -100,7 +102,7 @@ case "$component" in
     graphics-vulkan)
         mkdir -p "$vulkan/layers" "$angle"
         build_prefix loader-headers
-        build_prefix loader -DVULKAN_HEADERS_INSTALL_DIR="$prefix"
+        build_prefix loader -DVULKAN_HEADERS_INSTALL_DIR="$prefix" -DSYSCONFDIR=/etc
         install -m 755 "$prefix/lib/libvulkan.so" "$vulkan/libvulkan.so"
         install -m 755 "$prefix/lib/libvulkan.so" "$angle/libvulkan.so"
 
@@ -168,16 +170,18 @@ ARGS
         export PATH="$work/bin:$PATH"
         # Pass the selected interpreter to Mesa's generators.
         printf "[binaries]\npython3 = '''%s'''\n" "$mesa_python" > "$work/mesa-native.ini"
+        # Mesa embeds the prefix in the runtime driver and data search paths.
+        mesa_install="$work/mesa-install/usr/local"
         meson setup "$work/mesa" "$src/mesa" --buildtype=release --wrap-mode=nodownload \
             --native-file "$work/mesa-native.ini" \
-            --prefix="$work/mesa-install" --libdir=lib \
+            --prefix=/usr/local --libdir=lib \
             -Dplatforms=x11 -Dgallium-drivers=llvmpipe -Dvulkan-drivers=swrast \
             -Dllvm=enabled -Dshared-llvm=enabled -Dglvnd=disabled -Degl=enabled \
             -Dgles1=enabled -Dgles2=enabled -Dopengl=true -Dgbm=enabled -Dglx=dri \
             -Dvideo-codecs=[]
         meson compile -C "$work/mesa" -j "$jobs"
-        meson install -C "$work/mesa" --strip
-        mesa_lib="$work/mesa-install/lib"
+        meson install -C "$work/mesa" --destdir "$work/mesa-install" --strip
+        mesa_lib="$mesa_install/lib"
         llvmpipe="$common/gles_llvmpipe"
         mkdir -p "$llvmpipe/dri" "$llvmpipe/gbm" "$vulkan/icds"
         install -m 755 "$mesa_lib"/lib{EGL,GLESv2,gbm,GL}.so "$mesa_lib"/libgallium-*.so "$llvmpipe/"
@@ -185,7 +189,7 @@ ARGS
         install -m 755 "$mesa_lib"/dri/{kms_swrast_dri,swrast_dri,libdril_dri}.so "$llvmpipe/dri/"
         install -m 755 "$mesa_lib/gbm/dri_gbm.so" "$llvmpipe/gbm/"
         install -m 755 "$mesa_lib/libvulkan_lvp.so" "$vulkan/icds/"
-        install -m 644 "$work/mesa-install/share/vulkan/icd.d/lvp_icd.x86_64.json" "$vulkan/icds/lvp_icd.json"
+        install -m 644 "$mesa_install/share/vulkan/icd.d/lvp_icd.x86_64.json" "$vulkan/icds/lvp_icd.json"
         sed -i 's|"library_path"[[:space:]]*:[[:space:]]*"[^"]*"|"library_path": "./libvulkan_lvp.so"|' \
             "$vulkan/icds/lvp_icd.json"
         install -D -m 644 "$src/mesa/docs/license.rst" "$stage/licenses/mesa/license.rst"
@@ -204,5 +208,5 @@ for package in "$src"/*; do
     done
 done
 mkdir -p out/components
-tar -C "$work/stage" -I 'zstd -T2 -3' -cf "$work/$component.tar.zst" graphics
+bash scripts/archive-component.sh "$work/stage" "$work/$component.tar.zst" graphics
 mv -f "$work/$component.tar.zst" "out/components/$component.tar.zst"

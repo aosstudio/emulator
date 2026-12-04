@@ -13,6 +13,7 @@ jobs=${JOBS:-$(nproc)}
 common=(
     -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$install"
     -DCMAKE_C_COMPILER=/usr/bin/clang-21 -DCMAKE_CXX_COMPILER=/usr/bin/clang++-21
+    -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
     -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF
     -DCMAKE_FIND_PACKAGE_TARGETS_GLOBAL=ON
 )
@@ -35,8 +36,9 @@ for module in qtsvg qtimageformats; do
             options+=(-DCMAKE_DISABLE_FIND_PACKAGE_WebP=ON)
         fi
     fi
+    # Use the installed relative RPATH when linking to the staged QtBase.
     cmake -S "$sources/$module" -B "$work/$module" "${common[@]}" \
-        -DCMAKE_PREFIX_PATH="$prefix" "${options[@]}"
+        -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON "${options[@]}"
     cmake --build "$work/$module" --parallel "$jobs"
     cmake --install "$work/$module" --strip
 done
@@ -60,5 +62,5 @@ while IFS=$'\t' read -r lib package; do
     install -m 644 "$doc_dir/$package/copyright" "$install/licenses/$package.txt"
 done < locks/qt-runtime.tsv
 mkdir -p out/components
-tar -C "$work/stage" -I 'zstd -T2 -3' -cf "$work/qt.tar.zst" qt
+bash scripts/archive-component.sh "$work/stage" "$work/qt.tar.zst" qt
 mv -f "$work/qt.tar.zst" out/components/qt.tar.zst

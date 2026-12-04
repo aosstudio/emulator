@@ -1,14 +1,15 @@
 import argparse
+from datetime import datetime, timezone
 from pathlib import Path
 import shutil
 import stat
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from inputs import ROOT
+from inputs import ROOT, source_epoch
 
 VERSION = "37.3.10"
-ASSET = f"aosstudio-emulator-{VERSION}-linux-x86_64.zip"
+ASSET = f"aosstudio-emulator-{VERSION}-x86_64-linux-gnu.zip"
 
 
 def package(source: Path) -> Path:
@@ -18,6 +19,15 @@ def package(source: Path) -> Path:
         raise ValueError(f"Expected emulator version {VERSION}")
     dist = ROOT / "out/dist"
     dist.mkdir(exist_ok=True)
+    instant = datetime.fromtimestamp(source_epoch(), timezone.utc)
+    timestamp = (
+        instant.year,
+        instant.month,
+        instant.day,
+        instant.hour,
+        instant.minute,
+        instant.second,
+    )
     with TemporaryDirectory(dir=dist, prefix=".emulator-") as directory:
         output = Path(directory) / ASSET
         with ZipFile(output, "x") as archive:
@@ -34,11 +44,13 @@ def package(source: Path) -> Path:
                     raise ValueError(f"Expected a regular file: {path}")
                 entry = ZipInfo(
                     (Path("emulator") / path.relative_to(source)).as_posix(),
-                    date_time=(2025, 1, 1, 0, 0, 0),
+                    date_time=timestamp,
                 )
                 entry.compress_type = ZIP_DEFLATED
                 entry.compress_level = 4
-                entry.external_attr = mode << 16
+                entry.external_attr = (
+                    stat.S_IFREG | (0o755 if mode & 0o111 else 0o644)
+                ) << 16
                 entry.file_size = target.stat().st_size
                 with target.open("rb") as payload, archive.open(entry, "w") as member:
                     shutil.copyfileobj(payload, member, 1024 * 1024)
@@ -47,9 +59,14 @@ def package(source: Path) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Package the source-built emulator.")
-    parser.add_argument("source", type=Path)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("source", type=Path, nargs="?")
+    action.add_argument("--name", action="store_true")
     args = parser.parse_args()
-    print(package(args.source))
+    if args.name:
+        print(ASSET)
+    else:
+        print(package(args.source))
 
 
 if __name__ == "__main__":

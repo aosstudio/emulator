@@ -1,16 +1,17 @@
 PYTHON ?= python3
 JOBS ?= 8
 export PYTHON JOBS
+BUILD_COMMON_PYTHON := $(abspath build-common/python)
+export PYTHONPATH := $(BUILD_COMMON_PYTHON)$(if $(PYTHONPATH),:$(PYTHONPATH))
+export PYTHONDONTWRITEBYTECODE := 1
 
 graphics_components := graphics-angle graphics-swiftshader-gles graphics-swiftshader-vulkan graphics-vulkan graphics-mesa
 
-.PHONY: check build qt netsim graphics $(graphics_components) firmware package verify
+.PHONY: check build qt netsim graphics $(graphics_components) firmware package verify package-name
 
-check:
-	shellcheck ci/*.sh scripts/*.sh tests/init
-	$(PYTHON) -m ruff format --check scripts
-	$(PYTHON) -m ruff check scripts
-	$(PYTHON) -m mypy --strict --scripts-are-modules scripts
+check: check-scripts
+	shellcheck ci/*.sh
+	shellcheck -s sh tests/init
 
 build: qt netsim graphics firmware
 	$(MAKE) package
@@ -22,3 +23,9 @@ qt netsim $(graphics_components) firmware package:
 
 verify:
 	$(PYTHON) scripts/verify.py
+
+package-name:
+	@$(PYTHON) scripts/package.py --name
+
+check-scripts: export MYPYPATH := $(BUILD_COMMON_PYTHON)$(if $(MYPYPATH),:$(MYPYPATH))
+include build-common/mk/check.mk

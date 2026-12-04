@@ -8,7 +8,8 @@ src="$work/source"
 parts="$work/parts"
 qemu="$src/external/qemu"
 build="$work/build"
-prefix="$work/host-libraries"
+host_libraries="$work/host-libraries"
+prefix="$host_libraries/usr/local"
 prebuilts="$src/prebuilts/android-emulator-build"
 jobs=${JOBS:-$(nproc)}
 python=${PYTHON:-python3}
@@ -31,7 +32,8 @@ for change in optional-bundled-demo-assets guard-tcmalloc-packaging linux-util-l
     glibc-strlcpy system-shared-libuuid system-shared-libxml2 \
     memory-watch-stdint linux-native-driver-cxx-runtime qemu-device-tree-source-libfdt \
     netsim-os-utils-stdint headless-pulse-const-signatures \
-    qemu-guard-optional-tcmalloc-hooks system-shared-libunwind gfxstream-honor-angle-parser-option; do
+    qemu-guard-optional-tcmalloc-hooks system-shared-libunwind gfxstream-honor-angle-parser-option \
+    deterministic-license-notices; do
     patch --batch -p1 -d "$qemu" < "$root/patches/$change.patch"
 done
 patch --batch -p1 -d "$src/external/webrtc/third_party" < patches/webrtc-local-cmake-notices.patch
@@ -47,7 +49,8 @@ mkdir -p "$prefix" "$work/media"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 (
     cd "$work/media"
-    "$src/host-libraries/ffmpeg/configure" --prefix="$prefix" --cc="$CC" \
+    # FFmpeg embeds the configure arguments in its libraries.
+    "$src/host-libraries/ffmpeg/configure" --prefix=/usr/local --cc="$CC" \
         --pkg-config-flags=--static --extra-cflags=-O3 --extra-libs=-ldl \
         --enable-static --disable-shared --disable-doc --disable-programs --enable-gpl \
         --disable-asm --disable-avdevice --disable-filters --enable-avresample \
@@ -60,7 +63,7 @@ export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PAT
     grep -qx '#define CONFIG_LIBVPX_VP9_ENCODER 1' config.h
     grep -qx '#define CONFIG_LIBVPX_VP9_DECODER 1' config.h
     make -j "$jobs"
-    make install
+    make install DESTDIR="$host_libraries"
 )
 mkdir "$work/pixman"
 (
@@ -124,10 +127,11 @@ gallium=("$parts/graphics/common/gles_llvmpipe"/libgallium-*.so)
 [[ ${#gallium[@]} -eq 1 && -f "${gallium[0]}" ]]
 
 cmake -S "$qemu" -B "$build" -GNinja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.10 -DAOSP_ROOT="$src" \
     -DCMAKE_MODULE_PATH="$qemu/android/build/cmake" \
     -DCMAKE_PROJECT_INCLUDE="$root/scripts/linux-system-deps.cmake" \
-    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFLATBUFFERS_INSTALL=OFF \
     -DOPTION_BAZEL=OFF -DOPTION_BUNDLE_DEMO_ASSETS=OFF -DOPTION_MINBUILD=ON \
     -DUSE_ANGLE_SHADER_PARSER=OFF -DOPTION_SYSTEM_LAVAPIPE_RUNTIME=ON \
     -DLLVMPIPE_GALLIUM_LIBRARY="${gallium[0]##*/}" \
