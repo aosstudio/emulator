@@ -6,10 +6,14 @@ import stat
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+from host import host_triplet
 from inputs import ROOT, source_epoch
 
 VERSION = "37.3.10"
-ASSET = f"aosstudio-emulator-{VERSION}-x86_64-linux-gnu.zip"
+
+
+def package_name() -> str:
+    return f"aosstudio-emulator-{VERSION}-{host_triplet()}.zip"
 
 
 def package(source: Path) -> Path:
@@ -18,7 +22,8 @@ def package(source: Path) -> Path:
     if f"Pkg.Revision={VERSION}" not in properties:
         raise ValueError(f"Expected emulator version {VERSION}")
     dist = ROOT / "out/dist"
-    dist.mkdir(exist_ok=True)
+    dist.mkdir(parents=True, exist_ok=True)
+    name = package_name()
     instant = datetime.fromtimestamp(source_epoch(), timezone.utc)
     timestamp = (
         instant.year,
@@ -29,7 +34,7 @@ def package(source: Path) -> Path:
         instant.second,
     )
     with TemporaryDirectory(dir=dist, prefix=".emulator-") as directory:
-        output = Path(directory) / ASSET
+        output = Path(directory) / name
         with ZipFile(output, "x") as archive:
             for path in sorted(source.rglob("*")):
                 target = path.resolve(strict=True)
@@ -54,7 +59,7 @@ def package(source: Path) -> Path:
                 entry.file_size = target.stat().st_size
                 with target.open("rb") as payload, archive.open(entry, "w") as member:
                     shutil.copyfileobj(payload, member, 1024 * 1024)
-        return output.replace(dist / ASSET)
+        return output.replace(dist / name)
 
 
 def main() -> None:
@@ -64,7 +69,7 @@ def main() -> None:
     action.add_argument("--name", action="store_true")
     args = parser.parse_args()
     if args.name:
-        print(ASSET)
+        print(package_name())
     else:
         print(package(args.source))
 

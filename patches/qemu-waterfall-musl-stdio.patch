@@ -1,0 +1,23 @@
+Subject: Preserve Waterfall protobuf accessors on musl
+
+--- a/android/android-grpc/services/waterfall/CMakeLists.txt
++++ b/android/android-grpc/services/waterfall/CMakeLists.txt
+@@ -5,6 +5,8 @@ if(NOT WINDOWS_MSVC_X86_64)
+   android_grpc_service_lib(
+     TARGET waterfall-service SOURCE_DIR ${AEMU_PROTO_DIR}/services/waterfall
+     SOURCES control_socket.proto waterfall.proto)
++  target_compile_options(waterfall-service PUBLIC
++    -include "${CMAKE_CURRENT_SOURCE_DIR}/musl-stdio.h")
+   # Lets distribute the proto file
+   install(FILES ${AEMU_PROTO_DIR}/services/waterfall/control_socket.proto
+                 ${AEMU_PROTO_DIR}/services/waterfall/waterfall.proto
+--- /dev/null
++++ b/android/android-grpc/services/waterfall/musl-stdio.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include <stdio.h>
++
++// musl declares the streams and also defines parenthesized aliases.
++#undef stdin
++#undef stdout
++#undef stderr

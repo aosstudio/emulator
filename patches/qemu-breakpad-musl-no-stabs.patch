@@ -1,0 +1,22 @@
+Subject: Use Breakpad's existing ELF and DWARF path on musl
+
+--- a/android/third_party/breakpad/CMakeLists.txt
++++ b/android/third_party/breakpad/CMakeLists.txt
+@@ -62,6 +62,6 @@ elseif(LINUX)
+   target_compile_definitions(
+     breakpad_compiler_config
+-    INTERFACE HAVE_A_OUT_H
++    INTERFACE NO_STABS_SUPPORT
+               HAVE_CXX17
+               HAVE_GETCONTEXT
+               HAVE_GETRANDOM
+@@ -183,9 +183,7 @@ android_add_library(
+         common/linux/memory_mapped_file.cc
+         common/linux/safe_readlink.cc
+         common/linux/synth_elf.cc
+         common/path_helper.cc
+-        common/stabs_reader.cc
+-        common/stabs_to_module.cc
+   DARWIN common/dwarf/bytereader.cc
+          common/dwarf/cfi_assembler.cc
+          common/dwarf/dwarf2diehandler.cc

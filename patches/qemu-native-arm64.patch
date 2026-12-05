@@ -1,0 +1,125 @@
+Build directly against the host libraries. Skip the cross-build toolchain archives.
+https://issuetracker.google.com/issues/386749845
+
+--- a/android/build/cmake/toolchain.cmake
++++ b/android/build/cmake/toolchain.cmake
+@@ -190,7 +190,7 @@ function(_get_host_tag RET_VAL)
+       set(${RET_VAL} "darwin-aarch64" PARENT_SCOPE)
+     endif()
+   elseif(UNIX)
+-    set(${RET_VAL} "linux-x86_64" PARENT_SCOPE)
++    set(${RET_VAL} "linux-${CMAKE_HOST_SYSTEM_PROCESSOR}" PARENT_SCOPE)
+   else()
+     set(${RET_VAL} "windows_msvc-x86_64" PARENT_SCOPE)
+   endif()
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -239,6 +239,7 @@
+ string(TOUPPER "${OPTION_TRACE}" TRACE_CONFIG)
+ set(TRACE_CONFIG "CONFIG_TRACE_${TRACE_CONFIG}")
+ 
++#[[
+ if(LINUX_AARCH64)
+   file(
+     COPY ${ANDROID_QEMU2_TOP_DIR}/android/scripts/unix/linux-aarch64-fixgcc.sh
+@@ -250,6 +251,7 @@
+     COPY ${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/qemu-android-deps/linux-aarch64/lib/patchelf.tgz
+     DESTINATION ${CMAKE_INSTALL_PREFIX})
+ endif()
++]]
+ 
+ # Configure OS depdendency licensenses
+ if(LINUX_AARCH64)
+@@ -524,7 +526,6 @@
+   LICENSE "https://docs.mesa3d.org/license.html"
+   LOCAL "${ANDROID_QEMU2_TOP_DIR}/LICENSES/LICENSE.MESA")
+ 
+-if(NOT LINUX_AARCH64)
+   # Angle shader translator (and possibly also vk renderer) dependencies
+   set(ANGLE_DEPENDENCIES
+       "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/${ANDROID_TARGET_OS_FLAVOR}-${ANDROID_TARGET_ARCH}/lib/libshadertranslator${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/libshadertranslator${CMAKE_SHARED_LIBRARY_SUFFIX}"
+@@ -538,8 +539,6 @@
+     SPDX "BSD-3-Clause"
+     LICENSE "https://chromium.googlesource.com/angle/angle/LICENSE"
+     LOCAL "${ANDROID_QEMU2_TOP_DIR}/LICENSES/LICENSE.ANGLE")
+-
+-endif()
+ 
+ if(WINDOWS_MSVC_X86_64)
+   set(ANGLE_RENDERER_DEPENDENCIES
+@@ -575,7 +574,7 @@
+ endif()
+ 
+ # On Linux, it loads libvulkan.so.
+-if(LINUX_X86_64)
++if(LINUX)
+   set(ANGLE_RENDERER_DEPENDENCIES
+     "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/${ANDROID_TARGET_OS_FLAVOR}-${ANDROID_TARGET_ARCH}/lib/libEGL${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/libEGL${CMAKE_SHARED_LIBRARY_SUFFIX}"
+     "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/${ANDROID_TARGET_OS_FLAVOR}-${ANDROID_TARGET_ARCH}/lib/libGLESv2${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/libGLESv2${CMAKE_SHARED_LIBRARY_SUFFIX}"
+@@ -963,7 +962,7 @@
+       "https://android.googlesource.com/platform/external/qemu/+/refs/heads/emu-master-dev"
+     REPO "${ANDROID_QEMU2_TOP_DIR}"
+     NOTICE "REPO/LICENSE")
+-  android_target_link_libraries(android-qemu-deps-headful linux-x86_64
++  android_target_link_libraries(android-qemu-deps-headful linux
+                                 INTERFACE "-lpulse")
+ 
+   android_add_interface(
+--- a/android/build/cmake/symbols.cmake
++++ b/android/build/cmake/symbols.cmake
+@@ -78,6 +78,9 @@ function(android_upload_symbols)
+     add_subdirectory("${ANDROID_QEMU2_TOP_DIR}/android/third_party/breakpad"
+                      symbols-cross-breakpad)
+   endif()
++  if(NOT TARGET dump_syms OR NOT TARGET sym_upload)
++    return()
++  endif()
+ 
+   # Configure the upload executable, it works differently on all platforms
+   set(DEST "${symbols_DIRECTORY}/${symbols_TARGET}.sym")
+--- a/android/android-ui/modules/aemu-ui-window/src/android/main-common-ui.c
++++ b/android/android-ui/modules/aemu-ui-window/src/android/main-common-ui.c
+@@ -64,6 +64,8 @@
+ bool emulator_initMinimalSkinConfig(int lcd_width,
+                                     int lcd_height,
+                                     const SkinRect* rect,
+                                     AUserConfig** userConfig_out);
++void androidHwConfig_getLcdDimensions(const AndroidHwConfig* config,
++                                      int* outWidth, int* outHeight);
+ 
+ void boot_property_add_qemu_keyboard_layout(const char* value);
+--- a/android/emulator/CMakeLists.txt
++++ b/android/emulator/CMakeLists.txt
+@@ -99,10 +99,8 @@
+ android_target_dependency(emulator windows SWIFTSHADER_DEPENDENCIES)
+ android_target_dependency(emulator linux SWIFTSHADER_DEPENDENCIES)
+ android_target_dependency(emulator linux LLVMPIPE_DEPENDENCIES)
+-if(NOT LINUX_AARCH64)
+   android_target_dependency(emulator all ANGLE_DEPENDENCIES)
+   android_target_dependency(emulator all ANGLE_RENDERER_DEPENDENCIES)
+-endif()
+ android_target_dependency(emulator all RUNTIME_OS_DEPENDENCIES)
+ android_target_dependency(emulator all E2FSPROGS_DEPENDENCIES)
+ android_target_dependency(emulator all CERT_DEPEPENDENCIES)
+@@ -127,10 +125,8 @@
+ android_install_dependency(windows SWIFTSHADER_DEPENDENCIES)
+ android_install_dependency(linux SWIFTSHADER_DEPENDENCIES)
+ android_install_dependency(linux LLVMPIPE_DEPENDENCIES)
+-if(NOT LINUX_AARCH64)
+   android_install_dependency(all ANGLE_DEPENDENCIES)
+   android_install_dependency(all ANGLE_RENDERER_DEPENDENCIES)
+-endif()
+ 
+ android_install_dependency(all RUNTIME_OS_DEPENDENCIES)
+ android_install_dependency_force_exec(all E2FSPROGS_DEPENDENCIES)
+--- a/android/emulator/main-emulator.cpp
++++ b/android/emulator/main-emulator.cpp
+@@ -1346,7 +1346,7 @@
+             appendPreloadLib(libgcc_path);
+         }
+     }
+-#if defined(__aarch64__)
++#if 0
+     if (isHeadless) {
+         // for headless mode on linux, uses stub xlib
+         bufprint(fullPath, fullPath + sizeof(fullPath),

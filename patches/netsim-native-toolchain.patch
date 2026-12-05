@@ -1,0 +1,103 @@
+Select the host C/C++ compiler and the matching Rust toolchain for native builds.
+The pinned upstream Linux compiler/sysroot is x86-64 glibc only.
+Bazel Rust platform selection: https://github.com/bazelbuild/rules_rust/discussions/815
+
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -75,95 +75,7 @@
+ bazel_dep(name = "rules_java", version = "9.3.0")
+ bazel_dep(name = "grpc-java", version = "1.82.0")
+ 
+-# Hermetic C/C++ toolchain.
+-#
+-# Building with whatever compiler happens to be installed on the build machine
+-# turned out to be very brittle. macOS picked up the bot's Xcode 14.3 libc++
+-# (needing cargo/build/cxx.patch), and Windows fell back to MSVC cl.exe instead
+-# of clang-cl, which silently ignored -std=c++20, could not resolve /FI paths
+-# relative to the execroot, and rejected the clang-style -Wno-* flags used by
+-# third-party BUILD files this project does not own. The hermetic toolchain
+-# eliminates that entire class of problem.
+-#
+-# The extension only reads tags from the root module, so both the version_file
+-# and clang tags have to be declared here rather than inherited.
+-#
+-# TODO: goldfish_build carries much more than the cc toolchain. Extract
+-# //toolchains/cc, //extensions:toolchain.bzl and //rules:overlay_repository.bzl
+-# into a standalone registry module so netsim can depend on the toolchain alone
+-# and drop the rest of the emulator build.
+-bazel_dep(name = "goldfish_build", version = "0.0.3", dev_dependency = True)
+-
+-custom_toolchains = use_extension("@goldfish_build//extensions:toolchain.bzl", "toolchain", dev_dependency = True)
+-custom_toolchains.version_file(
+-    label = "@goldfish_build//toolchains:tool_versions.json",
+-)
+-
+-# new_local_repository resolves a relative path against this workspace root
+-# (tools/netsim), but the compiler prebuilts live at the Android tree root.
+-custom_toolchains.clang(root_path = "../../prebuilts/clang/host")
+-
+-# The cc toolchains above require `@bazel_tools//tools/cpp:clang` in
+-# exec_compatible_with. Bazel's default host platform does not declare a
+-# cc_compiler constraint, so without this the hermetic toolchain never matches
+-# and resolution silently falls back to the autodetected host compiler. This
+-# repo maps the detected host onto the matching goldfish platform, and
+-# .bazelrc points --host_platform at it.
+-host_platform_repository = use_repo_rule("@goldfish_build//platforms:host_platform.bzl", "host_platform_repository")
+-
+-host_platform_repository(
+-    name = "host_platform",
+-    dev_dependency = True,
+-    host = {
+-        '{"os": "linux", "arch": "x64"}': "@goldfish_build//platforms:linux_x64",
+-        '{"os": "macos", "arch": "x64"}': "@goldfish_build//platforms:macos_x64",
+-        '{"os": "macos", "arch": "arm64"}': "@goldfish_build//platforms:macos_aarch64",
+-        '{"os": "windows", "arch": "x64"}': "@goldfish_build//platforms:windows_x64",
+-    },
+-)
+-
+-# The Linux cc toolchain links against the glibc 2.17 sysroot from
+-# prebuilts/gcc. The extension hardcodes that path workspace-relative, which
+-# only resolves when the Bazel workspace is the Android tree root; here it
+-# would resolve under tools/netsim. The repo rule is declared not_found_ok, so
+-# it silently yields an empty repo and the failure only surfaces much later as
+-# "missing input file .../sysroot/usr/lib/libc.so.6". Recreate the repo with a
+-# path relative to this workspace and substitute it.
+-#
+-# TODO: make the sysroot path a tag attribute upstream so this override can go
+-# away; it is the same workspace-root assumption that must be fixed anyway
+-# before the toolchain can live in its own repository.
+-overlay_repository = use_repo_rule("@goldfish_build//rules:overlay_repository.bzl", "overlay_repository")
+-
+-overlay_repository(
+-    name = "netsim_gcc_lib",
+-    dev_dependency = True,
+-    overlay_files = {"BUILD.bazel": "@goldfish_build//toolchains/cc/linux_clang:gcc_lib.BUILD"},
+-    path = "../../prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8",
+-)
+-
+-# gcc_lib.BUILD declares visibility to these extension-generated repos, so they
+-# must be visible here for the overlaid BUILD file to load.
+-use_repo(custom_toolchains, "clang_linux_x64", "toolchain_hub")
+-
+-override_repo(
+-    custom_toolchains,
+-    gcc_lib = "netsim_gcc_lib",
+-)
+-
+-# Rust toolchain
+-rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+-rust.toolchain(
+-    extra_target_triples = [
+-        "aarch64-apple-darwin",
+-        "aarch64-unknown-linux-gnu",
+-        "aarch64-pc-windows-msvc",
+-        "x86_64-unknown-linux-gnu",
+-        "x86_64-pc-windows-msvc",
+-    ],
+-    rustfmt_version = "1.94.1",
+-    versions = ["1.94.1"],
+-)
++include("//:native-toolchain.MODULE.bazel")
+ 
+ # Standalone local Rust crates (no goldfish dependency!)
+ lrc = use_extension("//cargo:local_rust_crates.bzl", "lrc")

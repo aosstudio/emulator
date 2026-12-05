@@ -8,9 +8,9 @@ src="$work/source"
 prefix="$work/vulkan"
 stage="$work/stage/graphics"
 common="$stage/common"
-vulkan="$common/vulkan/linux-x86_64"
-angle="$common/ANGLE/linux-x86_64/lib"
-gles="$common/swiftshader/linux-x86_64/lib"
+vulkan="$common/vulkan/linux-$EMU_ARCH"
+angle="$common/ANGLE/linux-$EMU_ARCH/lib"
+gles="$common/swiftshader/linux-$EMU_ARCH/lib"
 jobs=${JOBS:-$(nproc)}
 python=${PYTHON:-python3}
 component=${1:?Supply a graphics target}
@@ -24,6 +24,12 @@ cmake_options=(
 
 apply_one() {
     patch --batch -p1 -d "$src/$1" < "$root/patches/$2.patch"
+}
+
+use_musl_llvm() {
+    apply_one "$1" swiftshader-llvm-musl
+    # https://github.com/google/llvm-bazel/issues/132
+    sed -i -E '/^#define HAVE_MALLINFO2? 1$/d' "$src/$1/configs/linux/include/llvm/Config/config.h"
 }
 
 build_prefix() {
@@ -53,8 +59,8 @@ case "$component" in
         ;;
     graphics-angle)
         if [[ -n "${EMU_HOST_OVERLAY:-}" ]]; then
-            export CPATH="$EMU_HOST_OVERLAY/usr/include/x86_64-linux-gnu${CPATH:+:$CPATH}"
-            export LIBRARY_PATH="$EMU_HOST_OVERLAY/usr/lib/x86_64-linux-gnu${LIBRARY_PATH:+:$LIBRARY_PATH}"
+            export CPATH="$EMU_HOST_OVERLAY$EMU_HOST_INCLUDE${CPATH:+:$CPATH}"
+            export LIBRARY_PATH="$EMU_HOST_OVERLAY$EMU_HOST_LIB${LIBRARY_PATH:+:$LIBRARY_PATH}"
         fi
         if ! pkg-config --print-errors --exists glib-2.0 gmodule-2.0 gobject-2.0 gthread-2.0; then
             printf 'ANGLE requires the libglib2.0-dev package.\n' >&2
@@ -80,6 +86,9 @@ mkdir -p "$CCACHE_DIR"
 
 case "$component" in
     graphics-swiftshader-gles)
+        if [[ $EMU_HOST == *-musl ]]; then
+            use_musl_llvm swiftshader-gles/third_party/llvm-7.0
+        fi
         mkdir -p "$gles"
         cmake -S "$src/swiftshader-gles" -B "$work/swiftshader-gles" "${cmake_options[@]}" \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5
@@ -87,6 +96,9 @@ case "$component" in
         install -s -m 755 "$work/swiftshader-gles"/lib{EGL,GLESv2,GLES_CM}.so "$gles/"
         ;;
     graphics-swiftshader-vulkan)
+        if [[ $EMU_HOST == *-musl ]]; then
+            use_musl_llvm swiftshader-vulkan/third_party/llvm-10.0
+        fi
         mkdir -p "$vulkan/icds" "$angle"
         apply_one swiftshader-vulkan swiftshader-llvm-signals-cstdint
         apply_one swiftshader-vulkan swiftshader-lru-cache-cstdint
@@ -130,6 +142,7 @@ case "$component" in
         done < <(find "$prefix/share/vulkan" -name VkLayer\*.json -type f -print0)
         ;;
     graphics-angle)
+        apply_one gn gn-native-libc
         apply_one angle angle-shader-vars-stdint
         apply_one angle/third_party/abseil-cpp angle-abseil-str-format-stdint
         apply_one angle/third_party/vulkan_memory_allocator angle-vma-include-cstdio
@@ -144,13 +157,27 @@ GN_VERSION
         # ANGLE's DEPS supplies this argument when checked out using gclient.
         printf 'generate_location_tags = false\n' > "$src/angle/build/config/gclient_args.gni"
         mkdir -p "$work/angle"
+        clang_root=/usr/lib/llvm-21
+        gn_arch=x64
+        if [[ $EMU_ARCH == aarch64 ]]; then
+            gn_arch=arm64
+        fi
+        if [[ $EMU_HOST == *-musl ]]; then
+            clang_root=/usr/lib/llvm21
+            if [[ $EMU_ARCH == aarch64 ]]; then
+                clang_target=$("$CC" -dumpmachine)
+                sed -i "s/--target=aarch64-linux-gnu/--target=$clang_target/g" \
+                    "$src/angle/build/config/compiler/BUILD.gn"
+            fi
+        fi
         cat > "$work/angle/args.gn" <<ARGS
+target_cpu = "$gn_arch"
 is_debug = false
 is_component_build = false
 use_custom_libcxx = false
 use_sysroot = false
 clang_use_chrome_plugins = false
-clang_base_path = "/usr/lib/llvm-21"
+clang_base_path = "$clang_root"
 angle_enable_swiftshader = false
 angle_standalone = false
 angle_build_all = false
@@ -189,7 +216,7 @@ ARGS
         install -m 755 "$mesa_lib"/dri/{kms_swrast_dri,swrast_dri,libdril_dri}.so "$llvmpipe/dri/"
         install -m 755 "$mesa_lib/gbm/dri_gbm.so" "$llvmpipe/gbm/"
         install -m 755 "$mesa_lib/libvulkan_lvp.so" "$vulkan/icds/"
-        install -m 644 "$mesa_install/share/vulkan/icd.d/lvp_icd.x86_64.json" "$vulkan/icds/lvp_icd.json"
+        install -m 644 "$mesa_install/share/vulkan/icd.d/lvp_icd.$EMU_ARCH.json" "$vulkan/icds/lvp_icd.json"
         sed -i 's|"library_path"[[:space:]]*:[[:space:]]*"[^"]*"|"library_path": "./libvulkan_lvp.so"|' \
             "$vulkan/icds/lvp_icd.json"
         install -D -m 644 "$src/mesa/docs/license.rst" "$stage/licenses/mesa/license.rst"
@@ -207,6 +234,5 @@ for package in "$src"/*; do
         fi
     done
 done
-mkdir -p out/components
 bash scripts/archive-component.sh "$work/stage" "$work/$component.tar.zst" graphics
-mv -f "$work/$component.tar.zst" "out/components/$component.tar.zst"
+mv -f "$work/$component.tar.zst" "$EMU_COMPONENTS/$component.tar.zst"

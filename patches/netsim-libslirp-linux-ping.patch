@@ -1,0 +1,13 @@
+Subject: Build libslirp's Linux ICMP helper on ARM64
+
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -65,7 +65,7 @@ cc_library(
+         "src/version.c",
+         "src/vmstate.c",
+     ] + select({
+-        "@bazel_tools//src/conditions:linux_x86_64": ["src/ip_icmp_ping.c"],
++        "@platforms//os:linux": ["src/ip_icmp_ping.c"],
+         "@bazel_tools//src/conditions:darwin": ["src/ip_icmp_ping.c"],
+         "//conditions:default": [],
+     }),

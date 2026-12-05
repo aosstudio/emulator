@@ -1,0 +1,39 @@
+Subject: Use libunwind for Netsim crash backtraces on musl
+
+--- a/android/third_party/netsim/util/CMakeLists.txt
++++ b/android/third_party/netsim/util/CMakeLists.txt
+@@ -13,3 +13,4 @@ android_add_library(
+       string_utils.h)
+ target_include_directories(util-lib PRIVATE ..)
+ target_compile_definitions(util-lib PUBLIC NETSIM_ANDROID_EMULATOR)
++target_link_libraries(util-lib PRIVATE LIBUNWIND::LIBUNWIND ${CMAKE_DL_LIBS})
+--- a/android/third_party/netsim/util/crash_report.cc
++++ b/android/third_party/netsim/util/crash_report.cc
+@@ -33,7 +33,8 @@
+ #include <signal.h>
+ #endif
+ 
+-#include <execinfo.h>
++#include <dlfcn.h>
++#include <libunwind.h>
+ #include <unistd.h>
+ 
+ #include <cstdio>
+@@ -83,11 +84,15 @@ void SignalHandler(int sig) {
+   size_t buffer_size = 20;  // Number of entries in that array.
+   void *buffer[buffer_size];
+ 
+-  auto size = backtrace(buffer, buffer_size);
++  auto size = unw_backtrace(buffer, buffer_size);
+   fprintf(stderr,
+           "netsim error: interrupt by signal %d. Obtained %d stack frames:\n",
+           sig, size);
+-  backtrace_symbols_fd(buffer, size, STDERR_FILENO);
++  for (int i = 0; i < size; ++i) {
++    Dl_info info{};
++    const char *name = dladdr(buffer[i], &info) ? info.dli_sname : nullptr;
++    fprintf(stderr, "%s [%p]\n", name ? name : "", buffer[i]);
++  }
+   exit(sig);
+ }
+ #endif

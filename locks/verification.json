@@ -1,21 +1,62 @@
 {
   "sdk_source": {
-    "url": "https://codeload.github.com/aosstudio/sdk/tar.gz/42238e4dd2535dae31e551f171a7f4a2592399db",
-    "sha256": "1e6679690707fe2913a0baedeb438839884074ab189d5e219acb2bcc7a9c8fe9"
+    "url": "https://codeload.github.com/aosstudio/sdk/tar.gz/a8b0061db321ae430a15a55caca49112bd11d49c",
+    "sha256": "b4eb2a0f2198b8c83b870375421793bf0ee47addad38d4cdd427c5b222c96175"
   },
   "sdk": {
-    "name": "aosstudio-sdk-nightly-37.0-x86_64-linux-gnu.tar.gz",
-    "url": "https://github.com/aosstudio/sdk/releases/download/latest/aosstudio-sdk-nightly-37.0-x86_64-linux-gnu.tar.gz",
-    "sha256": "7d2288f467c98b3ac5accb7857e172f30dd3d648ad025b922a72b72bfe39257a"
+    "x86_64-linux-gnu": {
+      "name": "aosstudio-sdk-37.0-x86_64-linux-gnu.tar.gz",
+      "url": "https://github.com/aosstudio/sdk/releases/download/latest/aosstudio-sdk-37.0-x86_64-linux-gnu.tar.gz",
+      "sha256": "0a6eee89139dec0128960a2ccced24e7a26ec7aef5a4a980cff53110bed45330"
+    },
+    "x86_64-linux-musl": {
+      "name": "aosstudio-sdk-37.0-x86_64-linux-musl.tar.gz",
+      "url": "https://github.com/aosstudio/sdk/releases/download/latest/aosstudio-sdk-37.0-x86_64-linux-musl.tar.gz",
+      "sha256": "0fd21db6d724cef87fc834775cdccb6b73f2c372a6e4c17d25310c910d29e9dc"
+    },
+    "aarch64-linux-gnu": {
+      "name": "aosstudio-sdk-37.0-aarch64-linux-gnu.tar.gz",
+      "url": "https://github.com/aosstudio/sdk/releases/download/latest/aosstudio-sdk-37.0-aarch64-linux-gnu.tar.gz",
+      "sha256": "ee30577080538ff843114d1cbbc69ab2a49f0faa0a8edef3dd9dc762161e56a8"
+    },
+    "aarch64-linux-musl": {
+      "name": "aosstudio-sdk-37.0-aarch64-linux-musl.tar.gz",
+      "url": "https://github.com/aosstudio/sdk/releases/download/latest/aosstudio-sdk-37.0-aarch64-linux-musl.tar.gz",
+      "sha256": "bb63375bd7703ff7614157c5c8ed75bfa39cb9a409978da76499caaffb589702"
+    }
   },
   "jdk": {
-    "name": "aosstudio-jdk-21.0.13.1-2-x86_64-linux-gnu.tar.gz",
-    "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-x86_64-linux-gnu.tar.gz",
-    "sha256": "2fdcd9dbbba6c80dfd9a96422ce6efefa6b84d2dfb04ff01e59e072872afe9d5"
+    "x86_64-linux-gnu": {
+      "name": "aosstudio-jdk-21.0.13.1-2-x86_64-linux-gnu.tar.gz",
+      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-x86_64-linux-gnu.tar.gz",
+      "sha256": "2fdcd9dbbba6c80dfd9a96422ce6efefa6b84d2dfb04ff01e59e072872afe9d5"
+    },
+    "x86_64-linux-musl": {
+      "name": "aosstudio-jdk-21.0.13.1-2-x86_64-linux-musl.tar.gz",
+      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-x86_64-linux-musl.tar.gz",
+      "sha256": "d2f06e59ee47761a24f9b98681e7e9399ce3c4ba3f127754513621de2054c390"
+    },
+    "aarch64-linux-gnu": {
+      "name": "aosstudio-jdk-21.0.13.1-2-aarch64-linux-gnu.tar.gz",
+      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-aarch64-linux-gnu.tar.gz",
+      "sha256": "6300d96560c3a2fccccc537feff4b252094cdf04df8b878c8ba65b6ca34f3961"
+    },
+    "aarch64-linux-musl": {
+      "name": "aosstudio-jdk-21.0.13.1-2-aarch64-linux-musl.tar.gz",
+      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-aarch64-linux-musl.tar.gz",
+      "sha256": "6f3ecf5f9afedcdf4e8e8e1c7ec3d854106102b8d18a5056b942770d10bf4e4c"
+    }
   },
   "guest_kernel": {
-    "name": "aosstudio-guest-kernel-nightly-6.12.96-x86_64.tar.gz",
-    "url": "https://github.com/aosstudio/guest-kernel/releases/download/latest/aosstudio-guest-kernel-nightly-6.12.96-x86_64.tar.gz",
-    "sha256": "d883756434164bce428dad590252f6c4703b83fd0ee0d015b1121a3931e953a7"
+    "x86_64": {
+      "name": "aosstudio-guest-kernel-6.12.96-x86_64.tar.gz",
+      "url": "https://github.com/aosstudio/guest-kernel/releases/download/latest/aosstudio-guest-kernel-6.12.96-x86_64.tar.gz",
+      "sha256": "ef6bf6249875941785cbf8a51503849c6c679bc1b1998f0347a6e5b722137879"
+    },
+    "aarch64": {
+      "name": "aosstudio-guest-kernel-6.12.96-arm64.tar.gz",
+      "url": "https://github.com/aosstudio/guest-kernel/releases/download/latest/aosstudio-guest-kernel-6.12.96-arm64.tar.gz",
+      "sha256": "3c8be6750122a0c6a3022fa9d5240a9cdf261476b6d9abf502ab995ac50ea141"
+    }
   }
 }

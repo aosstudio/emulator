@@ -1,0 +1,12 @@
+Subject: Enable Alpine's large-file interfaces for Crashpad
+
+--- a/android/third_party/crashpad/CMakeLists.txt
++++ b/android/third_party/crashpad/CMakeLists.txt
+@@ -2,6 +2,7 @@
+ set(CRASHPAD_INSTALL_HANDLER ON)
+ set(CRASHPAD_DIR ${ANDROID_QEMU2_TOP_DIR}/../crashpad/)
+ 
++add_compile_definitions(_LARGEFILE64_SOURCE)
+ # Make sure we do not have definitions that will break us.
+ remove_definitions(
+   "-DNDEBUG"

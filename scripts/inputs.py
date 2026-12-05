@@ -8,9 +8,12 @@ import shutil
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
+import tomllib
 from typing import TypedDict
 
 from build_common.fetch import fetch_verified, sha256_file
+
+from host import host_triplet
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "out/inputs"
@@ -103,6 +106,49 @@ def fetch_all(downloads: list[tuple[Path, Input]]) -> None:
             job.result()
 
 
+def native_netsim_bootstrap(records: dict[str, dict[str, Input]]) -> dict[str, Input]:
+    host = host_triplet()
+    arch, libc = host.split("-linux-")
+    bootstrap = records["netsim_bootstrap"]
+    native = records["netsim_native"]
+    verification = json.loads((ROOT / "locks/verification.json").read_text())
+    jdk: ReleaseAsset = verification["jdk"][host]
+    channel = bootstrap["channel-rust-1.94.1.toml"]
+    manifest = CACHE / channel["archive"]
+    fetch(manifest, channel)
+    with manifest.open("rb") as stream:
+        packages = tomllib.load(stream)["pkg"]
+    result: dict[str, Input] = {
+        "bazel": native[host],
+        "jdk": {
+            "url": jdk["url"],
+            "sha256": jdk["sha256"],
+            "archive": jdk["name"],
+            "file": "jdk.tar.gz",
+        },
+        "go": native["go_arm64"] if arch == "aarch64" else bootstrap["go"],
+        "rust-channel": channel,
+    }
+    for part in (
+        "rustc",
+        "cargo",
+        "rust-std",
+        "rustfmt-preview",
+        "clippy-preview",
+        "llvm-tools-preview",
+    ):
+        target = packages[part]["target"][f"{arch}-unknown-linux-{libc}"]
+        url = target["xz_url"]
+        filename = url.rsplit("/", 1)[-1]
+        result[part] = {
+            "archive": filename,
+            "file": f"dist/{filename}",
+            "url": url,
+            "sha256": target["xz_hash"],
+        }
+    return result
+
+
 def stage(component: str, destination: Path) -> None:
     inputs: dict[str, Input]
     if component in {"graphics", "firmware"} or component.startswith("graphics-"):
@@ -139,6 +185,16 @@ def stage(component: str, destination: Path) -> None:
             (ROOT / "locks/sources.json").read_text(encoding="utf-8")
         )
         inputs = records[component]
+        if component == "netsim_bootstrap" and host_triplet() != "x86_64-linux-gnu":
+            inputs = native_netsim_bootstrap(records)
+        if component == "netsim" and host_triplet() != "x86_64-linux-gnu":
+            inputs = {
+                name: entry
+                for name, entry in inputs.items()
+                if not entry.get("directory", "").startswith(
+                    ("prebuilts/clang/", "prebuilts/gcc/")
+                )
+            }
     fetch_all([(CACHE / entry["archive"], entry) for entry in inputs.values()])
     destination.mkdir(parents=True, exist_ok=True)
     for entry in inputs.values():

@@ -1,0 +1,42 @@
+Subject: Use the available POSIX declarations and EINTR wrapper on musl
+
+--- a/util/qemu-openpty.c
++++ b/util/qemu-openpty.c
+@@ -35,7 +35,7 @@
+ #include "qemu/osdep.h"
+ #include "qemu-common.h"
+ 
+-#if defined(__GLIBC__)
++#if defined(__linux__)
+ # include <pty.h>
+ #elif defined CONFIG_BSD
+ # include <termios.h>
+--- a/android/emu/feature/src/android/emulation/CpuAccelerator.cpp
++++ b/android/emu/feature/src/android/emulation/CpuAccelerator.cpp
+@@ -27,6 +27,7 @@
+ #include <stdio.h>
+ 
+ #include "aemu/base/Compiler.h"
++#include "aemu/base/EintrWrapper.h"
+ #include "aemu/base/Log.h"
+ #include "aemu/base/StringFormat.h"
+ 
+@@ -304,7 +305,7 @@
+     }
+ 
+     // Open the file.
+-    ScopedFd fd(TEMP_FAILURE_RETRY(open(kvm_device, O_RDWR)));
++    ScopedFd fd(HANDLE_EINTR(open(kvm_device, O_RDWR)));
+     if (!fd.valid()) {
+         StringAppendFormat(status, "Could not open %s : %s", kvm_device,
+                            strerror(errno));
+--- a/android/emu/gps/include/android/gps/GpsFix.h
++++ b/android/emu/gps/include/android/gps/GpsFix.h
+@@ -12,6 +12,7 @@
+ #pragma once
+ 
+ #include <string>
++#include <time.h>
+ #include <vector>
+ 
+ // A struct representing a location on a map

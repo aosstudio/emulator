@@ -1,0 +1,31 @@
+Use the Alpine libvpx shared object, since Alpine does not ship libvpx.a.
+
+--- a/android/build/cmake/config/emu-vpx-config.cmake
++++ b/android/build/cmake/config/emu-vpx-config.cmake
+@@ -17,11 +17,15 @@
+ set(VPX_INCLUDE_DIR "${PREBUILT_ROOT}/include")
+ set(VPX_INCLUDE_DIRS "${VPX_INCLUDE_DIR}")
+ set(VPX_LIBRARIES "${PREBUILT_ROOT}/lib/libvpx${CMAKE_STATIC_LIBRARY_SUFFIX}")
++if(AOS_MUSL)
++  set(VPX_LINKAGE SHARED)
++  set(VPX_LIBRARIES "${PREBUILT_ROOT}/lib/libvpx${CMAKE_SHARED_LIBRARY_SUFFIX}")
++endif()
+ set(VPX_FOUND TRUE)
+ 
+-if (LINUX_X86_64)
++if (LINUX)
+ android_add_prebuilt_library(
+-  PACKAGE VPX
++  ${VPX_LINKAGE} PACKAGE VPX
+   MODULE VPX LOCATION "${PREBUILT_ROOT}/lib/libvpx"
+   INCLUDES "${VPX_INCLUDE_DIR}"
+   LIBNAME libvpx
+@@ -33,7 +37,7 @@
+   LOCAL "${ANDROID_QEMU2_TOP_DIR}/LICENSES/LICENSE.WEBM")
+ else()
+ android_add_prebuilt_library(
+-  PACKAGE VPX
++  ${VPX_LINKAGE} PACKAGE VPX
+   MODULE VPX LOCATION "${PREBUILT_ROOT}/lib/libvpx"
+   INCLUDES "${VPX_INCLUDE_DIR}"
+   LIBNAME libvpx

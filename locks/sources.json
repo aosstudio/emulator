@@ -1914,6 +1914,55 @@
       "encoding": "base64"
     }
   },
+  "netsim_native": {
+    "aarch64-linux-gnu": {
+      "url": "https://github.com/bazelbuild/bazel/releases/download/9.1.1rc1/bazel_nojdk-9.1.1rc1-linux-arm64",
+      "archive": "bazel_nojdk-9.1.1rc1-linux-arm64",
+      "license": "Apache-2.0",
+      "file": "bazel",
+      "sha256": "75f6153cfea611724db6ebbef48d9efbd9dc8d31be73d5ad33d639728e71c134"
+    },
+    "x86_64-linux-musl": {
+      "url": "https://dl-cdn.alpinelinux.org/alpine/edge/testing/x86_64/bazel-9.3.3-r0.apk",
+      "archive": "bazel-9.3.3-r0-x86_64.apk",
+      "license": "Apache-2.0",
+      "file": "bazel.apk",
+      "sha256": "9c61c030ff6a69f9553dd67f31a7855b38b20b91cbbd4870bbaa13ed84430ef8"
+    },
+    "aarch64-linux-musl": {
+      "url": "https://dl-cdn.alpinelinux.org/alpine/edge/testing/aarch64/bazel-9.3.3-r0.apk",
+      "archive": "bazel-9.3.3-r0-aarch64.apk",
+      "license": "Apache-2.0",
+      "file": "bazel.apk",
+      "sha256": "acf525953114178ce29b7432d228d3191ebce0ecd46ec19b644a1e7d635ea0ac"
+    },
+    "go_arm64": {
+      "url": "https://go.dev/dl/go1.22.4.linux-arm64.tar.gz",
+      "archive": "go1.22.4.linux-arm64.tar.gz",
+      "license": "BSD-3-Clause and upstream notices",
+      "file": "dist/go1.22.4.linux-arm64.tar.gz",
+      "sha256": "a8e177c354d2e4a1b61020aca3562e27ea3e8f8247eca3170e3fa1e0c2f9e771"
+    }
+  },
+  "netsim_musl_source": {
+    "linux-raw-sys": {
+      "url": "https://static.crates.io/crates/linux-raw-sys/linux-raw-sys-0.12.1.crate",
+      "archive": "linux-raw-sys-0.12.1.crate",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "directory": "external/rust/android-crates-io/crates/linux-raw-sys",
+      "tree_root": "linux-raw-sys-0.12.1",
+      "sha256": "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+    }
+  },
+  "netsim_musl_dist": {
+    "apple_support.2.5.2.tar.gz": {
+      "url": "https://github.com/bazelbuild/apple_support/releases/download/2.5.2/apple_support.2.5.2.tar.gz",
+      "archive": "apple_support.2.5.2.tar.gz",
+      "file": "apple_support.2.5.2.tar.gz",
+      "license": "Apache-2.0",
+      "sha256": "ce4fc3e360c151af7c142da190abd4cfb49ca90aa833291d136afa05e94ba4ea"
+    }
+  },
   "netsim_bootstrap": {
     "bazel": {
       "url": "https://github.com/bazelbuild/bazel/releases/download/9.1.1rc1/bazel_nojdk-9.1.1rc1-linux-x86_64",

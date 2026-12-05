@@ -1,21 +1,32 @@
 --- a/android/build/cmake/config/emu-uuid-config.cmake
 +++ b/android/build/cmake/config/emu-uuid-config.cmake
-@@ -19,6 +19,18 @@
-   # set them explicitly.
+@@ -20,20 +20,17 @@
    android_license(TARGET UUID::UUID LIBNAME uuid SPDX None LICENSE None
                    LOCAL None)
-+elseif(LINUX AND ANDROID_TARGET_TAG STREQUAL "linux-x86_64")
+ elseif(LINUX)
+-  set(UUID_INCLUDE_DIR "${PREBUILT_ROOT}/include")
 +  # The host package provides a shared library suitable for the metrics DSO.
 +  find_path(UUID_INCLUDE_DIR NAMES uuid/uuid.h REQUIRED)
 +  find_library(UUID_LIBRARIES NAMES libuuid.so REQUIRED)
-+  set(UUID_INCLUDE_DIRS "${UUID_INCLUDE_DIR}")
+   set(UUID_INCLUDE_DIRS "${UUID_INCLUDE_DIR}")
+-  set(UUID_LIBRARIES
+-      "${PREBUILT_ROOT}/lib/libuuid${CMAKE_STATIC_LIBRARY_SUFFIX}")
+-
+-  android_add_prebuilt_library(
+-    PACKAGE UUID
+-    MODULE UUID LOCATION "${PREBUILT_ROOT}/lib/libuuid"
+-    INCLUDES "${UUID_INCLUDE_DIR}"
 +  android_license(
 +    TARGET UUID::UUID
-+    LIBNAME uuid
+     LIBNAME uuid
+-    URL "https://android.googlesource.com/platform/prebuilts/android-emulator-build/archive/+/refs/heads/emu-master-dev/libuuid1-2.25.2-2.tar.xz"
+-    LICENSE "BSD-3-Clause"
+-    NOTICE "https://spdx.org/licenses/BSD-3-Clause.html"
+-    LOCAL "${ANDROID_QEMU2_TOP_DIR}/LICENSES/LICENSE.UUID")
 +    URL "https://packages.debian.org/trixie/source/util-linux"
 +    SPDX "BSD-3-Clause"
 +    LICENSE "https://spdx.org/licenses/BSD-3-Clause.html"
-+    LOCAL "/usr/share/doc/libuuid1/copyright")
- elseif(LINUX)
-   set(UUID_INCLUDE_DIR "${PREBUILT_ROOT}/include")
-   set(UUID_INCLUDE_DIRS "${UUID_INCLUDE_DIR}")
++    LOCAL "${AOS_UUID_NOTICE}")
+ elseif(WINDOWS)
+   if(WINDOWS_MSVC_X86_64)
+     set(UUID_LIBRARIES "rpcrt4")

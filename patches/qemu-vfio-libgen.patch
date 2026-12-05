@@ -1,0 +1,24 @@
+Subject: Include libgen.h for the VFIO basename calls
+
+Reference: https://patchwork.yoctoproject.org/project/oe-core/patch/20231213204055.4183701-2-raj.khem%40gmail.com/
+
+--- a/hw/vfio/pci.c
++++ b/hw/vfio/pci.c
+@@ -20,6 +20,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include <libgen.h>
+ #include <linux/vfio.h>
+ #include <sys/ioctl.h>
+ 
+--- a/hw/vfio/platform.c
++++ b/hw/vfio/platform.c
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include <libgen.h>
+ #include "qapi/error.h"
+ #include <sys/ioctl.h>
+ #include <linux/vfio.h>

@@ -8,8 +8,8 @@
 +    "LIBXML2_INCLUDE_DIR;LIBXML2_INCLUDE_DIRS;LIBXML2_LIBRARIES;LIBXML2_FOUND;LIBXML2_DEFINITIONS"
 +)
 +
-+if(LINUX AND ANDROID_TARGET_TAG STREQUAL "linux-x86_64")
-+  # Use the Ubuntu shared library when linking the emulator's shared targets.
++if(LINUX)
++  # Use the host shared library when linking the emulator's shared targets.
 +  find_path(LIBXML2_INCLUDE_DIR NAMES libxml/parser.h PATH_SUFFIXES libxml2 REQUIRED)
 +  find_library(LIBXML2_LIBRARIES NAMES libxml2.so REQUIRED)
 +  set(LIBXML2_INCLUDE_DIRS "${LIBXML2_INCLUDE_DIR}")
@@ -28,7 +28,7 @@
 +      URL "https://packages.debian.org/trixie/source/libxml2"
 +      SPDX "MIT AND ISC"
 +      LICENSE "https://packages.debian.org/trixie/libxml2"
-+      LOCAL "/usr/share/doc/libxml2/copyright")
++      LOCAL "${AOS_XML2_NOTICE}")
 +  endif()
 +  return()
 +endif()

@@ -1,0 +1,36 @@
+Subject: Convert dimensions explicitly at the virtual camera API boundaries
+
+--- a/android/android-emu/android/ver/src/raw_image_sources/image_file/raw_image_file_source.cc
++++ b/android/android-emu/android/ver/src/raw_image_sources/image_file/raw_image_file_source.cc
+@@ -523,7 +523,8 @@
+     struct RawImageBufferView im = {
+             image_.data_ptr,
+             static_cast<size_t>(image_.line_size) * image_.height,
+-            VerImageFormat::RGBA8, image_.width, image_.height};
++            VerImageFormat::RGBA8, static_cast<int>(image_.width),
++            static_cast<int>(image_.height)};
+     absl::Status ret = updater(&im);
+     if (ret.ok()) {
+         return RawImageToken{1};
+--- a/android/android-emu/android/ver/src/raw_image_sources/webcam/webcam_source_linux.cc
++++ b/android/android-emu/android/ver/src/raw_image_sources/webcam/webcam_source_linux.cc
+@@ -295,7 +295,8 @@
+             return -1;
+         }
+ 
+-        WebcamSource::Resolution res = {frame_width, frame_height};
++        WebcamSource::Resolution res = {static_cast<unsigned int>(frame_width),
++                                        static_cast<unsigned int>(frame_height)};
+         res = format->FindBestMatchForResolution(res);
+         fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+         fmt.fmt.pix.width = res.width;
+@@ -395,7 +396,8 @@
+             RawImageBufferViewFourCC view = {
+                     static_cast<const uint8_t*>(buff), total_read_bytes,
+                     actual_pixel_format_.pixelformat,
+-                    actual_pixel_format_.width, actual_pixel_format_.height};
++                    static_cast<int>(actual_pixel_format_.width),
++                    static_cast<int>(actual_pixel_format_.height)};
+             if (view.pixel_format != requested_pixel_format_) {
+                 if (ConvertBufferToRGB32(view, conversion_storage_,
+                                          staging_buffer_) != 0) {
