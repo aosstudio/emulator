@@ -41,7 +41,7 @@ if [[ $ID == alpine ]]; then
             packages+=(bison build-base clang21 cmake e2fsprogs e2fsprogs-extra flex glib-dev
                 glu-dev libpng linux-headers pulseaudio-dev libucontext-dev libunwind-dev libvpx-dev
                 libx11-dev libxcb-dev libxi-dev libxinerama-dev libxml2-dev libxrandr-dev
-                mesa-dev patch pkgconf samurai util-linux-dev zlib-dev)
+                mesa-dev patch pkgconf samurai util-linux-dev zlib-dev "${qt_x11[@]}")
             ;;
         verify)
             packages+=(binutils bubblewrap busybox-static cpio e2fsprogs file
