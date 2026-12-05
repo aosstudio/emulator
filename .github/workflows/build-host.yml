@@ -56,12 +56,14 @@ jobs:
             "$HOST_IMAGE" sh -ec '
               sh ci/host-deps.sh "$COMPONENT"
               make "$COMPONENT" JOBS="$(nproc)"
+              # Raw artifact uploads use the filename as the artifact name.
+              mv -- "out/components/$EMU_HOST/$COMPONENT.tar.zst" \
+                "out/components/$EMU_HOST/$EMU_HOST-$COMPONENT.tar.zst"
             '
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.host }}-${{ matrix.component }}.tar.zst
-          path: out/components/${{ inputs.host }}/${{ matrix.component }}.tar.zst
+          path: out/components/${{ inputs.host }}/${{ inputs.host }}-${{ matrix.component }}.tar.zst
           archive: false
           if-no-files-found: error
 
@@ -90,6 +92,12 @@ jobs:
       - name: Build and package the emulator
         id: build
         run: |
+          component_dir="out/components/$EMU_HOST"
+          shopt -s nullglob
+          for archive in "$component_dir/$EMU_HOST"-*.tar.zst; do
+            filename=${archive##*/}
+            mv -- "$archive" "$component_dir/${filename#"$EMU_HOST"-}"
+          done
           docker run --rm -v "$PWD:/work" -w /work -e EMU_HOST "$HOST_IMAGE" sh -ec '
             sh ci/host-deps.sh package
             make package JOBS="$(nproc)"

@@ -22,7 +22,10 @@ tar --zstd -xf out/components/firmware.tar.zst -C "$parts"
 for component in qt netsim graphics-angle graphics-swiftshader-gles \
     graphics-swiftshader-vulkan graphics-vulkan graphics-mesa; do
     archive="$EMU_COMPONENTS/$component.tar.zst"
-    test -s "$archive"
+    if [[ ! -s "$archive" ]]; then
+        printf 'Missing or empty component archive: %s\n' "$archive" >&2
+        exit 1
+    fi
     tar --zstd -xf "$archive" -C "$parts"
 done
 "$python" scripts/inputs.py core "$src"
