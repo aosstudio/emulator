@@ -13,6 +13,9 @@ defaults:
 jobs:
   firmware:
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
     container: docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
     steps:
       - name: Install checkout tools
@@ -24,6 +27,9 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+
+      - uses: ./build-common/actions/setup-oras
+        continue-on-error: true
 
       - name: Build shared guest firmware
         run: |
@@ -40,6 +46,9 @@ jobs:
   host:
     name: ${{ matrix.host }}
     needs: firmware
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:

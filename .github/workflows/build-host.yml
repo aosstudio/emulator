@@ -26,6 +26,9 @@ env:
 
 jobs:
   components:
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -44,15 +47,21 @@ jobs:
           persist-credentials: false
           submodules: true
 
+      - uses: ./build-common/actions/setup-oras
+        id: oras
+        if: matrix.component != 'qt' && matrix.component != 'graphics-vulkan'
+        continue-on-error: true
+
       - name: Build component
         env:
           COMPONENT: ${{ matrix.component }}
+          ORAS_SETUP_OUTCOME: ${{ steps.oras.outcome }}
         run: |
           options=()
           if [[ $COMPONENT == netsim ]]; then
             options+=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined)
           fi
-          docker run --rm "${options[@]}" -v "$PWD:/work" -w /work -e EMU_HOST -e COMPONENT \
+          bash ci/run-build-container.sh "${options[@]}" --env COMPONENT \
             "$HOST_IMAGE" sh -ec '
               sh ci/host-deps.sh "$COMPONENT"
               make "$COMPONENT" JOBS="$(nproc)"
@@ -70,6 +79,9 @@ jobs:
   package:
     needs: components
     runs-on: ${{ inputs.runner }}
+    permissions:
+      contents: read
+      packages: write
     outputs:
       asset: ${{ steps.build.outputs.asset }}
     steps:
@@ -89,8 +101,14 @@ jobs:
           name: firmware.tar.zst
           path: out/components
 
+      - uses: ./build-common/actions/setup-oras
+        id: oras
+        continue-on-error: true
+
       - name: Build and package the emulator
         id: build
+        env:
+          ORAS_SETUP_OUTCOME: ${{ steps.oras.outcome }}
         run: |
           component_dir="out/components/$EMU_HOST"
           shopt -s nullglob
@@ -98,7 +116,7 @@ jobs:
             filename=${archive##*/}
             mv -- "$archive" "$component_dir/${filename#"$EMU_HOST"-}"
           done
-          docker run --rm -v "$PWD:/work" -w /work -e EMU_HOST "$HOST_IMAGE" sh -ec '
+          bash ci/run-build-container.sh "$HOST_IMAGE" sh -ec '
             sh ci/host-deps.sh package
             make package JOBS="$(nproc)"
             make --no-print-directory package-name > out/asset-name
