@@ -106,13 +106,12 @@ def fetch_all(downloads: list[tuple[Path, Input]]) -> None:
             job.result()
 
 
-def native_netsim_bootstrap(records: dict[str, dict[str, Input]]) -> dict[str, Input]:
-    host = host_triplet()
+def native_netsim_bootstrap(
+    records: dict[str, dict[str, Input]], host: str
+) -> dict[str, Input]:
     arch, libc = host.split("-linux-")
     bootstrap = records["netsim_bootstrap"]
     native = records["netsim_native"]
-    verification = json.loads((ROOT / "locks/verification.json").read_text())
-    jdk: ReleaseAsset = verification["jdk"][host]
     channel = bootstrap["channel-rust-1.94.1.toml"]
     manifest = CACHE / channel["archive"]
     fetch(manifest, channel)
@@ -120,12 +119,6 @@ def native_netsim_bootstrap(records: dict[str, dict[str, Input]]) -> dict[str, I
         packages = tomllib.load(stream)["pkg"]
     result: dict[str, Input] = {
         "bazel": native[host],
-        "jdk": {
-            "url": jdk["url"],
-            "sha256": jdk["sha256"],
-            "archive": jdk["name"],
-            "file": "jdk.tar.gz",
-        },
         "go": native["go_arm64"] if arch == "aarch64" else bootstrap["go"],
         "rust-channel": channel,
     }
@@ -185,8 +178,19 @@ def stage(component: str, destination: Path) -> None:
             (ROOT / "locks/sources.json").read_text(encoding="utf-8")
         )
         inputs = records[component]
-        if component == "netsim_bootstrap" and host_triplet() != "x86_64-linux-gnu":
-            inputs = native_netsim_bootstrap(records)
+        if component == "netsim_bootstrap":
+            host = host_triplet()
+            if host != "x86_64-linux-gnu":
+                inputs = native_netsim_bootstrap(records, host)
+            verification = json.loads((ROOT / "locks/verification.json").read_text())
+            jdk: ReleaseAsset = verification["jdk"][host]
+            inputs["jdk"] = {
+                "url": jdk["url"],
+                "sha256": jdk["sha256"],
+                "archive": jdk["name"],
+                "file": "jdk.tar.gz",
+                "license": "GPL-2.0-only WITH Classpath-exception-2.0 and upstream notices",
+            }
         if component == "netsim" and host_triplet() != "x86_64-linux-gnu":
             inputs = {
                 name: entry

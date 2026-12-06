@@ -1971,13 +1971,6 @@
       "file": "bazel",
       "sha256": "f64796eddfa9202122a4a9f569cebc8dd8a39157fdefce0c1b62922d828d148d"
     },
-    "jdk": {
-      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-x86_64-linux-gnu.tar.gz",
-      "archive": "aosstudio-jdk-21.0.13.1-2-x86_64-linux-gnu.tar.gz",
-      "license": "GPL-2.0-only WITH Classpath-exception-2.0 and upstream notices",
-      "file": "jdk.tar.gz",
-      "sha256": "2fdcd9dbbba6c80dfd9a96422ce6efefa6b84d2dfb04ff01e59e072872afe9d5"
-    },
     "go": {
       "url": "https://go.dev/dl/go1.22.4.linux-amd64.tar.gz",
       "archive": "go1.22.4.linux-amd64.tar.gz",
