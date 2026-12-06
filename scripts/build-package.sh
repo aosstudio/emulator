@@ -38,7 +38,7 @@ for change in optional-bundled-demo-assets guard-tcmalloc-packaging linux-util-l
     memory-watch-stdint linux-native-driver-cxx-runtime qemu-device-tree-source-libfdt \
     netsim-os-utils-stdint headless-pulse-const-signatures \
     qemu-guard-optional-tcmalloc-hooks system-shared-libunwind gfxstream-honor-angle-parser-option \
-    deterministic-license-notices qemu-native-arm64 system-shared-libvpx; do
+    deterministic-license-notices qemu-native-arm64 qemu-trace-header-suffix system-shared-libvpx; do
     patch --batch -p1 -d "$qemu" < "$root/patches/$change.patch"
 done
 if [[ $EMU_ARCH == aarch64 ]]; then
