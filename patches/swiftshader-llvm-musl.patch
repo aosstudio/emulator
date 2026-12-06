@@ -1,0 +1,15 @@
+Use lseek on the supported 64-bit hosts. The fixed Linux LLVM config declares
+HAVE_LSEEK64 even when the host's headers omit the compatibility declaration.
+https://mail-index.netbsd.org/pkgsrc-bugs/2026/09/10/msg075675.html
+
+--- a/llvm/lib/Support/raw_ostream.cpp
++++ b/llvm/lib/Support/raw_ostream.cpp
+@@ -677,8 +677,6 @@
+   flush();
+ #ifdef _WIN32
+   pos = ::_lseeki64(FD, off, SEEK_SET);
+-#elif defined(HAVE_LSEEK64)
+-  pos = ::lseek64(FD, off, SEEK_SET);
+ #else
+   pos = ::lseek(FD, off, SEEK_SET);
+ #endif

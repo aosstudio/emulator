@@ -1,0 +1,24 @@
+Disable the glibc allocator trim hook in the generated musl configuration.
+Upstream probes the function before enabling it:
+https://gitlab.com/qemu-project/qemu/-/blob/bffc14efd9219bc11fed568f1dbd70f03be3103a/meson.build
+
+--- a/android-qemu2-glue/config/linux-aarch64/config-host.h
++++ b/android-qemu2-glue/config/linux-aarch64/config-host.h
+@@ -67,7 +67,6 @@
+ #define CONFIG_MADVISE 1
+ #define CONFIG_POSIX_MADVISE 1
+ #define CONFIG_POSIX_MEMALIGN 1
+-#define CONFIG_MALLOC_TRIM 1
+ #define CONFIG_QOM_CAST_DEBUG 1
+ #define CONFIG_COROUTINE_BACKEND ucontext
+ #define CONFIG_COROUTINE_POOL 1
+--- a/android-qemu2-glue/config/linux-x86_64/config-host.h
++++ b/android-qemu2-glue/config/linux-x86_64/config-host.h
+@@ -67,7 +67,6 @@
+ #define CONFIG_POSIX_MADVISE 1
+ #define CONFIG_POSIX_MEMALIGN 1
+ #define CONFIG_USB_LIBUSB 1
+-#define CONFIG_MALLOC_TRIM 1
+ #define CONFIG_QOM_CAST_DEBUG 1
+ #define CONFIG_COROUTINE_BACKEND ucontext
+ #define CONFIG_COROUTINE_POOL 1

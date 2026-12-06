@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -12,21 +13,32 @@ from typing import TypedDict
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
+from host import host_triplet
 from inputs import ROOT, Input, ReleaseAsset, fetch_all
-from package import ASSET, VERSION
+from package import VERSION, package_name
 
 OUT = ROOT / "out"
 CACHE = OUT / "verify-inputs"
+GUESTS = {
+    "x86_64": ("x86_64", "x64", "kernel-6.12", "6.12.96-aosstudio"),
+    "aarch64": ("arm64", "aarch64", "kernel-6.12-gz", "6.12.96-4k-aosstudio"),
+}
+HOST_LOADERS = {
+    "x86_64-linux-gnu": "/lib64/ld-linux-x86-64.so.2",
+    "x86_64-linux-musl": "/lib/ld-musl-x86_64.so.1",
+    "aarch64-linux-gnu": "/lib/ld-linux-aarch64.so.1",
+    "aarch64-linux-musl": "/lib/ld-musl-aarch64.so.1",
+}
 
 
 class Verification(TypedDict):
     sdk_source: Input
-    sdk: ReleaseAsset
-    jdk: ReleaseAsset
-    guest_kernel: ReleaseAsset
+    sdk: dict[str, ReleaseAsset]
+    jdk: dict[str, ReleaseAsset]
+    guest_kernel: dict[str, ReleaseAsset]
 
 
-def add_emulator(feed: Path, archive: Path) -> None:
+def add_emulator(feed: Path, archive: Path, host_arch: str) -> None:
     (feed / archive.name).hardlink_to(archive)
     with archive.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha1").hexdigest()
@@ -56,22 +68,26 @@ def add_emulator(feed: Path, archive: Path) -> None:
         ET.SubElement(complete, "checksum", type="sha1").text = digest
         ET.SubElement(complete, "url").text = archive.name
         ET.SubElement(choice, "host-os").text = "linux"
-        ET.SubElement(choice, "host-arch").text = "x64"
+        ET.SubElement(choice, "host-arch").text = host_arch
         tree.write(index, encoding="utf-8", xml_declaration=True)
 
 
-def install(work: Path, archive: Path, inputs: Verification) -> Path:
+def install(work: Path, archive: Path, sdk: ReleaseAsset, jdk: ReleaseAsset) -> Path:
+    host = host_triplet()
+    arch = host.split("-", 1)[0]
     source_archive = CACHE / "sdk-source.tar.gz"
     with tarfile.open(source_archive) as bundle:
         bundle.extractall(work, filter="data")
     (source,) = work.glob("sdk-*")
-    for repo, entry in (("sdk", inputs["sdk"]), ("jdk", inputs["jdk"])):
+    for repo, entry in (("sdk", sdk), ("jdk", jdk)):
         with tarfile.open(CACHE / entry["name"]) as bundle:
             bundle.extractall(work / repo, filter="data")
     feed = work / "sdk/feed"
-    add_emulator(feed, archive)
+    add_emulator(feed, archive, GUESTS[arch][1])
     release = json.loads((source / "locks/release.json").read_text())
-    manager_asset = release["components"]["cmdline-tools"]["name"]
+    manager_asset = release["components"]["cmdline-tools"]["name"].replace(
+        "-x86_64-linux-gnu.zip", f"-{host}.zip"
+    )
     with ZipFile(feed / manager_asset) as bundle:
         bundle.extractall(work / "bootstrap")
     manager = work / "bootstrap/cmdline-tools"
@@ -103,9 +119,13 @@ def install(work: Path, archive: Path, inputs: Verification) -> Path:
 
 
 def make_ramdisk(work: Path) -> Path:
-    busybox = shutil.which("busybox")
+    busybox = shutil.which("busybox.static") or shutil.which("busybox")
     if busybox is None:
         raise ValueError("Install busybox-static to test the emulator boot")
+    if "Requesting program interpreter:" in subprocess.check_output(
+        ["readelf", "-lW", busybox], text=True
+    ):
+        raise ValueError(f"The guest initramfs needs a static BusyBox: {busybox}")
     content = work / "initramfs"
     for directory in ("bin", "binder", "proc"):
         (content / directory).mkdir(parents=True)
@@ -124,15 +144,13 @@ def make_ramdisk(work: Path) -> Path:
     return initramfs.with_suffix(".cpio.gz")
 
 
-def boot(work: Path, emulator: Path, kernel_archive: Path) -> None:
+def boot(work: Path, emulator: Path, kernel_archive: Path, arch: str) -> None:
+    guest_arch, _, image_name, release = GUESTS[arch]
+    kernel_member = f"prebuilts/qemu-kernel/{guest_arch}/6.12/{image_name}"
     with tarfile.open(kernel_archive) as bundle:
-        images = [
-            m
-            for m in bundle
-            if m.isfile() and m.name == "prebuilts/qemu-kernel/x86_64/6.12/kernel-6.12"
-        ]
+        images = [m for m in bundle if m.isfile() and m.name == kernel_member]
         if len(images) != 1:
-            raise ValueError("Expected one Linux x86-64 guest kernel")
+            raise ValueError(f"Expected one Linux guest kernel at {kernel_member}")
         bundle.extractall(work / "guest", members=images, filter="data")
     kernel = work / "guest" / images[0].name
     ramdisk = make_ramdisk(work)
@@ -140,8 +158,9 @@ def boot(work: Path, emulator: Path, kernel_archive: Path) -> None:
     for directory in (disks, work / "avd", work / "home", work / "tmp"):
         directory.mkdir()
     (work / "runtime").mkdir(mode=0o700)
+    abi = {"x86_64": "x86_64", "aarch64": "arm64-v8a"}[arch]
     (disks / "source.properties").write_text(
-        "AndroidVersion.ApiLevel=37\nSystemImage.Abi=x86_64\nSystemImage.TagId=default\n"
+        f"AndroidVersion.ApiLevel=37\nSystemImage.Abi={abi}\nSystemImage.TagId=default\n"
     )
     for name in ("system", "vendor", "userdata"):
         image = disks / f"{name}.img"
@@ -177,8 +196,11 @@ def boot(work: Path, emulator: Path, kernel_archive: Path) -> None:
     ]
     for source, target in mounts:
         command.extend(["--ro-bind", source, target])
-    for name in ("bin", "sbin", "lib", "lib64"):
-        command.extend(["--symlink", f"usr/{name}", f"/{name}"])
+    for directory in (Path("/bin"), Path("/sbin"), Path("/lib"), Path("/lib64")):
+        if directory.is_symlink():
+            command.extend(["--symlink", directory.readlink(), directory])
+        elif directory.is_dir():
+            command.extend(["--ro-bind", directory, directory])
     command += [
         "--proc",
         "/proc",
@@ -225,12 +247,12 @@ def boot(work: Path, emulator: Path, kernel_archive: Path) -> None:
         "/mnt/ramdisk.gz",
         "-qemu",
         "-no-reboot",
-        # Ubuntu also ships BusyBox built with x86-64-v3 instructions.
+        # Allow instructions used by the host distribution's static BusyBox.
         "-cpu",
         "max",
-        "-bios",
-        "/mnt/sdk/emulator/lib/pc-bios/bios-256k.bin",
     ]
+    if arch == "x86_64":
+        command.extend(["-bios", "/mnt/sdk/emulator/lib/pc-bios/bios-256k.bin"])
     with log.open("wb") as output:
         result = subprocess.run(
             command,
@@ -238,11 +260,13 @@ def boot(work: Path, emulator: Path, kernel_archive: Path) -> None:
             stderr=subprocess.STDOUT,
             timeout=180,
         )
-    # The headless window system can signal itself with SIGUSR1 on guest shutdown.
     console = log.read_text(errors="replace")
+    # A kernel message can follow the init marker without a serial line break.
+    marker = rf"^AOSSTUDIO_EMULATOR_BOOT_OK {re.escape(release)}(?=\n|\[ *\d+\.\d+\])"
+    # The headless window system can signal itself with SIGUSR1 on guest shutdown.
     if (
         result.returncode not in (0, 128 + signal.SIGUSR1)
-        or "AOSSTUDIO_EMULATOR_BOOT_OK 6.12.96-aosstudio" not in console
+        or re.search(marker, console, re.MULTILINE) is None
         or "reboot: Power down" not in console
     ):
         print(console[-16000:], file=sys.stderr)
@@ -253,25 +277,69 @@ def boot(work: Path, emulator: Path, kernel_archive: Path) -> None:
     print(f"Guest kernel booted with TCG. See {log}", flush=True)
 
 
+def check_host_binaries(emulator: Path, host: str) -> None:
+    arch = host.split("-", 1)[0]
+    machine = {"x86_64": "Advanced Micro Devices X86-64", "aarch64": "AArch64"}[arch]
+    loader = HOST_LOADERS[host]
+    for path in sorted(emulator.rglob("*")):
+        if not path.is_file():
+            continue
+        with path.open("rb") as stream:
+            if stream.read(4) != b"\x7fELF":
+                continue
+        elf = subprocess.check_output(
+            ["readelf", "-hldVW", path], text=True, env=os.environ | {"LC_ALL": "C"}
+        )
+        if not any(
+            key.strip() == "Machine" and value.strip() == machine
+            for key, _, value in (line.partition(":") for line in elf.splitlines())
+        ):
+            raise ValueError(f"Unexpected host architecture for {path}")
+        if "Requesting program interpreter:" in elf and f"{loader}]" not in elf:
+            raise ValueError(f"Unexpected ELF interpreter for {path}")
+        if host.endswith("-musl"):
+            if "Shared library: [libc.so.6]" in elf:
+                raise ValueError(
+                    f"glibc dependency libc.so.6 in the musl package: {path}"
+                )
+            provider = ""
+            for line in elf.splitlines():
+                if dependency := re.search(r"\bFile: (\S+)\s+Cnt:", line):
+                    provider = dependency[1]
+                if version := re.search(r"\bName: (GLIBC_\S+)", line):
+                    # Alpine's AArch64 libgcc keeps this version for unwind symbols.
+                    if host == "aarch64-linux-musl" and (provider, version[1]) == (
+                        "libgcc_s.so.1",
+                        "GLIBC_2.0",
+                    ):
+                        continue
+                    raise ValueError(
+                        f"glibc version {version[1]} in the musl package: {path}"
+                    )
+    if arch == "x86_64":
+        subprocess.run(
+            ["bash", ROOT / "build-common/scripts/check-x86-64-baseline.sh", emulator],
+            check=True,
+        )
+
+
 def main() -> None:
-    archive = OUT / "dist" / ASSET
+    host = host_triplet()
+    arch = host.split("-", 1)[0]
+    archive = OUT / "dist" / package_name()
     if not archive.is_file():
         raise FileNotFoundError(f"Build the emulator before verification: {archive}")
     inputs: Verification = json.loads((ROOT / "locks/verification.json").read_text())
+    sdk, jdk = inputs["sdk"][host], inputs["jdk"][host]
+    kernel = inputs["guest_kernel"][arch]
     fetch_all(
         [(CACHE / "sdk-source.tar.gz", inputs["sdk_source"])]
-        + [
-            (CACHE / entry["name"], entry)
-            for entry in (inputs["sdk"], inputs["jdk"], inputs["guest_kernel"])
-        ]
+        + [(CACHE / entry["name"], entry) for entry in (sdk, jdk, kernel)]
     )
     work = Path(mkdtemp(prefix="verify.", dir=OUT))
     print(f"Verification directory: {work}", flush=True)
-    emulator = install(work, archive, inputs)
-    subprocess.run(
-        ["bash", ROOT / "build-common/scripts/check-x86-64-baseline.sh", emulator],
-        check=True,
-    )
+    emulator = install(work, archive, sdk, jdk)
+    check_host_binaries(emulator, host)
     environment = os.environ | {"HOME": str(work), "ANDROID_HOME": str(emulator.parent)}
     version = subprocess.check_output(
         [emulator / "emulator", "-version"],
@@ -286,7 +354,7 @@ def main() -> None:
     image = work / "probe.qcow2"
     subprocess.run([qemu_img, "create", "-f", "qcow2", image, "8M"], check=True)
     subprocess.run([qemu_img, "check", image], check=True)
-    boot(work, emulator, CACHE / inputs["guest_kernel"]["name"])
+    boot(work, emulator, CACHE / kernel["name"], arch)
 
 
 if __name__ == "__main__":

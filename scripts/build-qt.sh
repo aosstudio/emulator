@@ -7,7 +7,7 @@ work="${EMU_WORK:?Set EMU_WORK to the build directory}"
 sources="$work/source/qt"
 install="$work/stage/qt"
 overlay=${EMU_HOST_OVERLAY:-}
-host_lib=/usr/lib/x86_64-linux-gnu
+host_lib=$EMU_HOST_LIB
 jobs=${JOBS:-$(nproc)}
 "${PYTHON:-python3}" scripts/inputs.py qt "$sources"
 common=(
@@ -51,16 +51,17 @@ mkdir -p "$install/licenses"
 for module in qtbase qtsvg qtimageformats; do
     cp -a "$sources/$module/LICENSES" "$install/licenses/$module"
 done
-while IFS=$'\t' read -r lib package; do
-    lib_dir=$host_lib
-    doc_dir=/usr/share/doc
-    if [[ -n "$overlay" && -e "$overlay$host_lib/$lib" ]]; then
-        lib_dir=$overlay$host_lib
-        doc_dir=$overlay/usr/share/doc
-    fi
-    install -m 644 "$lib_dir/$lib" "$install/lib/$lib"
-    install -m 644 "$doc_dir/$package/copyright" "$install/licenses/$package.txt"
-done < locks/qt-runtime.tsv
-mkdir -p out/components
+if [[ $EMU_HOST == *-gnu ]]; then
+    while IFS=$'\t' read -r lib package; do
+        lib_dir=$host_lib
+        doc_dir=/usr/share/doc
+        if [[ -n "$overlay" && -e "$overlay$host_lib/$lib" ]]; then
+            lib_dir=$overlay$host_lib
+            doc_dir=$overlay/usr/share/doc
+        fi
+        install -m 644 "$lib_dir/$lib" "$install/lib/$lib"
+        install -m 644 "$doc_dir/$package/copyright" "$install/licenses/$package.txt"
+    done < locks/qt-runtime.tsv
+fi
 bash scripts/archive-component.sh "$work/stage" "$work/qt.tar.zst" qt
-mv -f "$work/qt.tar.zst" out/components/qt.tar.zst
+mv -f "$work/qt.tar.zst" "$EMU_COMPONENTS/qt.tar.zst"

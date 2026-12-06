@@ -3,15 +3,34 @@ Subject: Package source-built Mesa drivers on Linux
 The source-built Mesa driver uses the host SONAMEs. Apply the packaged
 libxcb-aemu and the other private driver libraries only with the upstream SDK driver.
 Use the actual versioned Gallium filename when packaging source-built llvmpipe.
+Resolve the Vulkan dependencies in the common scope of the graphics build
+and the emulator installer.
 
 Issue: https://issuetracker.google.com/issues/333829166
 
+--- a/android/CMakeLists.txt
++++ b/android/CMakeLists.txt
+@@ -7,6 +7,7 @@
+ add_subdirectory(android-net)
+ add_subdirectory(android-emu-base)
+ add_subdirectory(android-emu)
++prebuilt(VULKAN)
+ add_subdirectory(android-emugl)
+ add_subdirectory(coverage-poc)
+ add_subdirectory(android-ui)
+--- a/android/android-emugl/combined/CMakeLists.txt
++++ b/android/android-emugl/combined/CMakeLists.txt
+@@ -1,3 +1,2 @@
+ # TODO(joshuaduong, b/231626582): Move/consolidate this file to vulkan-cereal.
+ prebuilt(ANGLE)
+-prebuilt(VULKAN)
 --- a/android/build/cmake/config/emu-vulkan-config.cmake
 +++ b/android/build/cmake/config/emu-vulkan-config.cmake
 @@ -17,6 +17,8 @@
  set(VULKAN_FOUND TRUE)
  
- if(LINUX_X86_64)
+-if(LINUX_X86_64)
++if(LINUX)
 +  option(OPTION_SYSTEM_LAVAPIPE_RUNTIME
 +         "Resolve the source-built Lavapipe driver dependencies from the host" OFF)
    set(VULKAN_DEPENDENCIES

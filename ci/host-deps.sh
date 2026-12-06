@@ -1,5 +1,62 @@
 #!/usr/bin/env bash
+if [ -z "${BASH_VERSION:-}" ]; then
+    if ! command -v bash >/dev/null; then
+        apk add --no-cache bash
+    fi
+    exec bash "$0" "$@"
+fi
 set -euo pipefail
+
+# shellcheck source=/dev/null
+. /etc/os-release
+if [[ $ID == alpine ]]; then
+    packages=(bash ca-certificates coreutils curl git jq make python3 tar util-linux-misc zstd)
+    qt_x11=(fontconfig freetype libx11 libxau libxcb libxdmcp libxkbcommon
+        xcb-util xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm)
+    case "${1:?Supply a build target}" in
+        qt)
+            packages+=(build-base clang21 cmake samurai pkgconf dbus-dev fontconfig-dev
+                freetype-dev libpng-dev tiff-dev vulkan-loader-dev libwebp-dev libx11-dev
+                libxcb-dev libxkbcommon-dev libxrender-dev mesa-dev zlib-dev linux-headers
+                xcb-util-dev xcb-util-cursor-dev xcb-util-image-dev xcb-util-keysyms-dev
+                xcb-util-renderutil-dev xcb-util-wm-dev)
+            ;;
+        netsim)
+            packages+=(bubblewrap build-base clang21 gettext-dev linux-headers patch)
+            ;;
+        graphics | graphics-angle | graphics-swiftshader-gles | graphics-swiftshader-vulkan | graphics-vulkan | graphics-mesa)
+            packages+=(bison build-base clang21 cmake flex glslang libdrm-dev elfutils-dev
+                expat-dev glib-dev libunwind-dev pciutils-dev vulkan-loader-dev
+                wayland-dev libx11-dev libxcb-dev libxfixes-dev libxrandr-dev libxshmfence-dev
+                libxxf86vm-dev llvm21-dev mesa-dev meson patch pkgconf samurai
+                spirv-tools xvfb-run zlib-dev linux-headers)
+            if [[ $1 == graphics || $1 == graphics-angle ]]; then
+                packages+=(libxi-dev)
+            fi
+            if [[ $1 == graphics || $1 == graphics-mesa ]]; then
+                packages+=(py3-mako py3-markupsafe py3-packaging py3-yaml)
+            fi
+            ;;
+        package)
+            packages+=(bison build-base clang21 cmake e2fsprogs e2fsprogs-extra flex glib-dev
+                glu-dev libpng linux-headers pulseaudio-dev libucontext-dev libunwind-dev libvpx-dev
+                libx11-dev libxcb-dev libxi-dev libxinerama-dev libxml2-dev libxrandr-dev
+                mesa-dev patch pkgconf samurai util-linux-dev zlib-dev "${qt_x11[@]}")
+            ;;
+        verify)
+            packages+=(binutils bubblewrap busybox-static cpio e2fsprogs file
+                glib libdrm libgcc libpng libstdc++ libunwind libvpx wayland-libs-client
+                libintl libucontext libxi libxml2 libxrandr libxshmfence llvm21-libs mesa-egl mesa-gl pciutils-libs
+                libpulse "${qt_x11[@]}")
+            ;;
+        *)
+            printf 'Unknown Alpine build target %s\n' "$1" >&2
+            exit 2
+            ;;
+    esac
+    apk add --no-cache "${packages[@]}"
+    exit
+fi
 
 packages=(ca-certificates curl git jq make python3 util-linux zstd)
 case "${1:?Supply a build target}" in
@@ -14,6 +71,9 @@ case "${1:?Supply a build target}" in
         ;;
     netsim)
         packages+=(bubblewrap)
+        if [[ $(uname -m) == aarch64 ]]; then
+            packages+=(build-essential clang-21/trixie-backports patch)
+        fi
         ;;
     graphics | graphics-angle | graphics-swiftshader-gles | graphics-swiftshader-vulkan | graphics-vulkan | graphics-mesa)
         packages+=(bison build-essential clang-21/trixie-backports cmake flex glslang-tools
@@ -50,6 +110,10 @@ case "${1:?Supply a build target}" in
         exit 2
         ;;
 esac
+if [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
+    apt-get update
+    apt-get install --yes --no-install-recommends ca-certificates
+fi
 printf '%s\n' 'deb https://deb.debian.org/debian trixie-backports main' \
     > /etc/apt/sources.list.d/trixie-backports.list
 apt-get update

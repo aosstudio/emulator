@@ -1,0 +1,36 @@
+Subject: Use an emulated CPU and GIC for native Linux ARM64 TCG
+
+--- a/hw/arm/virt.c
++++ b/hw/arm/virt.c
+@@ -1765,8 +1765,8 @@
+     /* Default GIC type is v2 */
+     vms->gic_version = 2;
+ #if defined(__linux__) && defined(__aarch64__)
+-    /* Default GIC type is host: use the same version as the host */
+-    vms->gic_version = 0;
++    /* Probe KVM's GIC or use GICv3 under TCG. */
++    vms->gic_version = -1;
+ #endif
+     object_property_add_str(obj, "gic-version", virt_get_gic_version,
+                         virt_set_gic_version, NULL);
+--- a/android-qemu2-glue/main.cpp
++++ b/android-qemu2-glue/main.cpp
+@@ -2707,7 +2707,7 @@
+     CpuAccelMode accel_mode = ACCEL_AUTO;
+     const bool accel_ok =
+             handleCpuAcceleration(opts, avd, &accel_mode, &accel_status);
+-    if (accel_ok) {
++    if (accel_ok && accel_mode != ACCEL_OFF) {
+ #ifdef __APPLE__
+         if (avd && avdInfo_getApiLevel(avd) >= 21 &&
+             !strcmp(avdInfo_getTargetAbi(avd), "arm64-v8a")) {
+@@ -2718,6 +2718,9 @@
+         args.add("-enable-kvm");
+ #endif
+     } else {
++#ifdef __linux__
++        args.add2("-cpu", "max");
++#endif
+         dwarning("kvm is not enabled on this aarch64 host.");
+     }
+ #else

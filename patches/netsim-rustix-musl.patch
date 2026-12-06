@@ -1,0 +1,23 @@
+Provide Rustix's Linux UAPI bindings for its musl libc backend.
+The Cargo build enables linux_raw_dep for this combination.
+https://github.com/bytecodealliance/rustix/blob/v1.1.4/build.rs
+
+--- a/cargo/build/rustix.BUILD.bazel
++++ b/cargo/build/rustix.BUILD.bazel
+@@ -56,7 +56,7 @@
+         "@rules_rust//rust/platform:linux": [
+             "--cfg=linux_like",
+             "--cfg=linux_kernel",
+-            "--cfg=rustix_no_linux_raw",
++            "--cfg=linux_raw_dep",
+         ],
+         "@rules_rust//rust/platform:macos": [
+             "--cfg=apple",
+@@ -66,6 +66,7 @@
+     }),
+     deps = [
+         "@bitflags",
++        "@aosstudio_linux_raw_sys//:linux-raw-sys",
+         "@errno",
+         "@libc",
+     ] + select({

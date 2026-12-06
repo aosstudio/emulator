@@ -13,14 +13,19 @@ prefix="$host_libraries/usr/local"
 prebuilts="$src/prebuilts/android-emulator-build"
 jobs=${JOBS:-$(nproc)}
 python=${PYTHON:-python3}
-host_lib=/usr/lib/x86_64-linux-gnu
+host_lib=$EMU_HOST_LIB
+host_tag="linux-$EMU_ARCH"
 overlay=${EMU_HOST_OVERLAY:-}
 
 mkdir -p "$parts"
-for component in qt netsim firmware graphics-angle graphics-swiftshader-gles \
+tar --zstd -xf out/components/firmware.tar.zst -C "$parts"
+for component in qt netsim graphics-angle graphics-swiftshader-gles \
     graphics-swiftshader-vulkan graphics-vulkan graphics-mesa; do
-    archive="out/components/$component.tar.zst"
-    test -s "$archive"
+    archive="$EMU_COMPONENTS/$component.tar.zst"
+    if [[ ! -s "$archive" ]]; then
+        printf 'Missing or empty component archive: %s\n' "$archive" >&2
+        exit 1
+    fi
     tar --zstd -xf "$archive" -C "$parts"
 done
 "$python" scripts/inputs.py core "$src"
@@ -33,16 +38,42 @@ for change in optional-bundled-demo-assets guard-tcmalloc-packaging linux-util-l
     memory-watch-stdint linux-native-driver-cxx-runtime qemu-device-tree-source-libfdt \
     netsim-os-utils-stdint headless-pulse-const-signatures \
     qemu-guard-optional-tcmalloc-hooks system-shared-libunwind gfxstream-honor-angle-parser-option \
-    deterministic-license-notices; do
+    deterministic-license-notices qemu-native-arm64 qemu-trace-header-suffix system-shared-libvpx; do
     patch --batch -p1 -d "$qemu" < "$root/patches/$change.patch"
 done
+if [[ $EMU_ARCH == aarch64 ]]; then
+    patch --batch -p1 -d "$qemu" < patches/qemu-camera-dimension-casts.patch
+    patch --batch -p1 -d "$qemu" < patches/qemu-arm64-tcg.patch
+fi
+musl=OFF
+vpx_suffix=a
+if [[ $EMU_HOST == *-musl ]]; then
+    bash scripts/glib-musl-config.sh "$src/external/glib/os/linux/config.h"
+    patch --batch --binary -p1 -d "$qemu" < patches/qt-alpine-system-x11.patch
+    patch --batch -p1 -d "$qemu" < patches/qemu-musl-no-malloc-trim.patch
+    patch --batch -p1 -d "$qemu" < patches/qemu-netsim-musl-backtrace.patch
+    patch --batch -p1 -d "$qemu" < patches/qemu-breakpad-musl-no-stabs.patch
+    patch --batch -p1 -d "$qemu" < patches/qemu-crashpad-musl-largefile.patch
+    patch --batch -p1 -d "$qemu" < patches/qemu-waterfall-musl-stdio.patch
+    patch --batch -p1 -d "$qemu" < patches/qemu-musl-posix-interfaces.patch
+    patch --batch -p1 -d "$qemu" < patches/qemu-vfio-libgen.patch
+    sed -i -e 's/TIXML_FSEEK fseeko64/TIXML_FSEEK fseeko/' \
+        -e 's/TIXML_FTELL ftello64/TIXML_FTELL ftello/' \
+        "$qemu/android/third_party/modem-simulator/tinyxml2/tinyxml2.cpp"
+    musl=ON
+    vpx_suffix=so
+fi
 patch --batch -p1 -d "$src/external/webrtc/third_party" < patches/webrtc-local-cmake-notices.patch
 
 mkdir -p "$prefix" "$work/media"
+x264_asm=()
+if [[ $EMU_ARCH == x86_64 ]]; then
+    x264_asm+=(--disable-asm)
+fi
 (
     cd "$src/host-libraries/x264"
     ./configure --prefix="$prefix" --enable-pic --extra-cflags=-fPIC \
-        --disable-asm --disable-cli --enable-static
+        "${x264_asm[@]}" --disable-cli --enable-static
     make -j "$jobs"
     make install
 )
@@ -75,19 +106,19 @@ mkdir "$work/pixman"
 )
 
 mkdir -p "$prebuilts/qt" "$prebuilts/common"
-ln -s "$parts/qt" "$prebuilts/qt/linux-x86_64"
-ln -s "$parts/qt" "$prebuilts/qt/linux-x86_64-nowebengine"
+ln -s "$parts/qt" "$prebuilts/qt/$host_tag"
+ln -s "$parts/qt" "$prebuilts/qt/$host_tag-nowebengine"
 cp -a "$parts/graphics/common/." "$prebuilts/common/"
-ln -s "$src/external/angle/include" "$prebuilts/common/ANGLE/linux-x86_64/include"
-mkdir -p "$prebuilts/common/netsim/linux-x86_64"
-install -m 755 "$parts/netsim/netsimd" "$prebuilts/common/netsim/linux-x86_64/"
-mkdir -p "$prebuilts/common/virglrenderer/linux-x86_64/include"
-ln -s "$src/external/virglrenderer/src" "$prebuilts/common/virglrenderer/linux-x86_64/include/virgl"
+ln -s "$src/external/angle/include" "$prebuilts/common/ANGLE/$host_tag/include"
+mkdir -p "$prebuilts/common/netsim/$host_tag"
+install -m 755 "$parts/netsim/netsimd" "$prebuilts/common/netsim/$host_tag/"
+mkdir -p "$prebuilts/common/virglrenderer/$host_tag/include"
+ln -s "$src/external/virglrenderer/src" "$prebuilts/common/virglrenderer/$host_tag/include/virgl"
 
 media_libs() {
     name=$1
     shift
-    target="$prebuilts/common/$name/linux-x86_64"
+    target="$prebuilts/common/$name/$host_tag"
     mkdir -p "$target/lib"
     ln -s "$prefix/include" "$target/include"
     for lib in "$@"; do
@@ -96,41 +127,49 @@ media_libs() {
 }
 media_libs x264 x264
 media_libs ffmpeg avutil avformat avcodec swresample avfilter swscale
-vpx="$prebuilts/common/libvpx/linux-x86_64"
-vpx_root=/usr
-if [[ -n "$overlay" && -f "$overlay$host_lib/libvpx.a" ]]; then
-    vpx_root="$overlay/usr"
+vpx="$prebuilts/common/libvpx/$host_tag"
+vpx_root=
+if [[ -n "$overlay" && -f "$overlay$host_lib/libvpx.$vpx_suffix" ]]; then
+    vpx_root="$overlay"
 fi
 mkdir -p "$vpx/lib"
-ln -s "$vpx_root/include" "$vpx/include"
-ln -s "$vpx_root/lib/x86_64-linux-gnu/libvpx.a" "$vpx/lib/"
-unwind="$prebuilts/common/libunwind/linux-x86_64"
-unwind_headers=/usr/include/x86_64-linux-gnu
+ln -s "$vpx_root/usr/include" "$vpx/include"
+ln -s "$vpx_root$host_lib/libvpx.$vpx_suffix" "$vpx/lib/"
+unwind="$prebuilts/common/libunwind/$host_tag"
+unwind_headers=$EMU_HOST_INCLUDE
 if [[ -n "$overlay" && -f "$overlay$unwind_headers/libunwind.h" ]]; then
     unwind_headers="$overlay$unwind_headers"
 fi
 mkdir -p "$unwind"
 ln -s "$unwind_headers" "$unwind/include"
-mkdir -p "$prebuilts/qemu-android-deps/linux-x86_64/lib"
-ln -s "$prefix/lib/libpixman-1.a" "$prebuilts/qemu-android-deps/linux-x86_64/lib/"
-mkdir -p "$prebuilts/qemu-android-deps/linux-x86_64/include"
-ln -s "$prefix/include/pixman-1" "$prebuilts/qemu-android-deps/linux-x86_64/include/"
-e2fs="$prebuilts/common/e2fsprogs/linux-x86_64"
+mkdir -p "$prebuilts/qemu-android-deps/$host_tag/lib"
+ln -s "$prefix/lib/libpixman-1.a" "$prebuilts/qemu-android-deps/$host_tag/lib/"
+mkdir -p "$prebuilts/qemu-android-deps/$host_tag/include"
+ln -s "$prefix/include/pixman-1" "$prebuilts/qemu-android-deps/$host_tag/include/"
+e2fs="$prebuilts/common/e2fsprogs/$host_tag"
 mkdir -p "$e2fs"/{lib,include,sbin}
 ln -s /usr/include/uuid "$e2fs/include/uuid"
-ln -s "$host_lib/libuuid.a" "$e2fs/lib/"
+if [[ -f "$host_lib/libuuid.a" ]]; then
+    ln -s "$host_lib/libuuid.a" "$e2fs/lib/"
+fi
 for program in e2fsck fsck.ext4 mkfs.ext4 resize2fs tune2fs; do
-    ln -s "/usr/sbin/$program" "$e2fs/sbin/"
+    path=$(command -v "$program")
+    ln -s "$path" "$e2fs/sbin/"
 done
 install -m 644 "$parts/firmware/roms/"* "$qemu/pc-bios/"
 gallium=("$parts/graphics/common/gles_llvmpipe"/libgallium-*.so)
 [[ ${#gallium[@]} -eq 1 && -f "${gallium[0]}" ]]
 
+qemu_targets=(qemu-system-aarch64 qemu-system-aarch64-headless)
+if [[ $EMU_ARCH == x86_64 ]]; then
+    qemu_targets=(qemu-system-x86_64 qemu-system-x86_64-headless "${qemu_targets[@]}")
+fi
 cmake -S "$qemu" -B "$build" -GNinja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.10 -DAOSP_ROOT="$src" \
     -DCMAKE_MODULE_PATH="$qemu/android/build/cmake" \
     -DCMAKE_PROJECT_INCLUDE="$root/scripts/linux-system-deps.cmake" \
+    -DAOS_MUSL="$musl" -DAOS_EMULATOR_ARCH="$EMU_ARCH" \
     -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFLATBUFFERS_INSTALL=OFF \
     -DOPTION_BAZEL=OFF -DOPTION_BUNDLE_DEMO_ASSETS=OFF -DOPTION_MINBUILD=ON \
     -DUSE_ANGLE_SHADER_PARSER=OFF -DOPTION_SYSTEM_LAVAPIPE_RUNTIME=ON \
@@ -140,15 +179,13 @@ cmake -S "$qemu" -B "$build" -GNinja -DCMAKE_BUILD_TYPE=Release \
 cmake --build "$build" --parallel "$jobs" --target \
     emulator emulator-check qemu-img mksdcard crashreport crashpad_handler qsn \
     nimble_bridge emulator_make_ext4fs android-emu-shared gfxstream_backend image_converter \
-    qemu-system-x86_64 qemu-system-x86_64-headless \
-    qemu-system-aarch64 qemu-system-aarch64-headless
+    "${qemu_targets[@]}"
 product="$work/install/emulator"
 cmake --install "$build" --prefix "$product" --component Unspecified --strip
 install -m 755 "$parts/qt/lib/libQt6OpenGLAndroidEmu.so.6" "$product/lib64/qt/lib/"
-mkdir -p "$product/licenses"
-install -m 644 locks/{sources,graphics,firmware}.json "$product/licenses/"
 for component in qt netsim graphics firmware; do
-    cp -a "$parts/$component/licenses" "$product/licenses/$component"
+    mkdir -p "$product/licenses/$component"
+    cp -a "$parts/$component/licenses/." "$product/licenses/$component/"
 done
 install -m 644 "$parts/netsim/LICENSE" "$product/licenses/netsim/LICENSE"
 sed -i 's/^Pkg.Desc=.*/Pkg.Desc=AOSStudio Emulator/' "$product/source.properties"

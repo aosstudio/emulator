@@ -1,0 +1,14 @@
+Replace only the source extension when deriving a generated trace header path.
+A build directory such as package.c0MJjlWm must keep its original name.
+
+--- a/android/build/cmake/qemu2-src-gen.cmake
++++ b/android/build/cmake/qemu2-src-gen.cmake
+@@ -25,7 +25,7 @@ function(generate_trace)
+   # Make sure the .c files depend on the .h files, otherwise they might not be
+   # generated properly.
+   if(${trace_DEST} MATCHES "c$")
+-    string(REPLACE ".c" ".h" DEPENDENCIES ${trace_DEST})
++    string(REGEX REPLACE "\\.c$" ".h" DEPENDENCIES "${trace_DEST}")
+   endif()
+   list(APPEND DEPENDENCIES
+        ${ANDROID_QEMU2_TOP_DIR}/${trace_SRC_DIR}/trace-events)
