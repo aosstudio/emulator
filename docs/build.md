@@ -29,3 +29,5 @@ The emulator ZIP is `out/dist/aosstudio-emulator-37.3.10-<host>.zip`. Run `make 
 sudo bash ci/host-deps.sh verify
 make verify
 ```
+
+Builds on a branch store the shared firmware, host component archives, and Emulator ZIPs in that branch's draft release. A later build reuses an archive when its build inputs match. Each restored archive is checked against the release asset's SHA-256, and restored Emulator ZIPs still run the normal verification job. Builds on `main` publish the verified ZIPs for the selected ABIs to Nightly.

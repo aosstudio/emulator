@@ -12,6 +12,8 @@ on:
       image:
         type: string
         required: true
+      cache-release:
+        type: string
 
 permissions:
   contents: read
@@ -23,11 +25,14 @@ defaults:
 env:
   EMU_HOST: ${{ inputs.host }}
   HOST_IMAGE: ${{ inputs.image }}
+  CACHE_RELEASE: ${{ inputs.cache-release }}
+  PYTHONPATH: build-common/python
+  PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
   components:
     permissions:
-      contents: read
+      contents: write
       packages: write
     strategy:
       fail-fast: false
@@ -47,12 +52,20 @@ jobs:
           persist-credentials: false
           submodules: true
 
+      - name: Restore component archive
+        id: cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPONENT: ${{ matrix.component }}
+        run: python3 scripts/build_cache.py restore "$COMPONENT"
+
       - uses: ./build-common/actions/setup-oras
         id: oras
-        if: matrix.component != 'qt' && matrix.component != 'graphics-vulkan'
+        if: steps.cache.outputs.hit == 'false' && matrix.component != 'qt' && matrix.component != 'graphics-vulkan'
         continue-on-error: true
 
       - name: Build component
+        if: steps.cache.outputs.hit == 'false'
         env:
           COMPONENT: ${{ matrix.component }}
           ORAS_SETUP_OUTCOME: ${{ steps.oras.outcome }}
@@ -70,6 +83,14 @@ jobs:
                 "out/components/$EMU_HOST/$EMU_HOST-$COMPONENT.tar.zst"
             '
 
+      - name: Save component archive to the draft cache
+        if: steps.cache.outputs.hit == 'false' && inputs.cache-release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_ASSET: ${{ steps.cache.outputs.name }}
+          COMPONENT: ${{ matrix.component }}
+        run: python3 scripts/build_cache.py store "$COMPONENT"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: out/components/${{ inputs.host }}/${{ inputs.host }}-${{ matrix.component }}.tar.zst
@@ -80,10 +101,10 @@ jobs:
     needs: components
     runs-on: ${{ inputs.runner }}
     permissions:
-      contents: read
+      contents: write
       packages: write
     outputs:
-      asset: ${{ steps.build.outputs.asset }}
+      asset: ${{ steps.cache.outputs.asset }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,12 +122,19 @@ jobs:
           name: firmware.tar.zst
           path: out/components
 
+      - name: Restore emulator ZIP
+        id: cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/build_cache.py restore package
+
       - uses: ./build-common/actions/setup-oras
         id: oras
+        if: steps.cache.outputs.hit == 'false'
         continue-on-error: true
 
       - name: Build and package the emulator
-        id: build
+        if: steps.cache.outputs.hit == 'false'
         env:
           ORAS_SETUP_OUTCOME: ${{ steps.oras.outcome }}
         run: |
@@ -119,14 +147,19 @@ jobs:
           bash ci/run-build-container.sh "$HOST_IMAGE" sh -ec '
             sh ci/host-deps.sh package
             make package JOBS="$(nproc)"
-            make --no-print-directory package-name > out/asset-name
           '
-          printf 'asset=%s\n' "$(<out/asset-name)" >> "$GITHUB_OUTPUT"
+
+      - name: Save emulator ZIP to the draft cache
+        if: steps.cache.outputs.hit == 'false' && inputs.cache-release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_ASSET: ${{ steps.cache.outputs.name }}
+        run: python3 scripts/build_cache.py store package
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.build.outputs.asset }}
-          path: out/dist/${{ steps.build.outputs.asset }}
+          name: ${{ steps.cache.outputs.asset }}
+          path: out/dist/${{ steps.cache.outputs.asset }}
           compression-level: 0
           if-no-files-found: error
 
