@@ -38,7 +38,8 @@ class Verification(TypedDict):
     guest_kernel: dict[str, ReleaseAsset]
 
 
-def add_emulator(feed: Path, archive: Path, host_arch: str) -> None:
+def add_emulator(feed: Path, archive: Path, host: str) -> None:
+    arch = host.split("-", maxsplit=1)[0]
     (feed / archive.name).hardlink_to(archive)
     with archive.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha1").hexdigest()
@@ -67,14 +68,17 @@ def add_emulator(feed: Path, archive: Path, host_arch: str) -> None:
         ET.SubElement(complete, "size").text = str(archive.stat().st_size)
         ET.SubElement(complete, "checksum", type="sha1").text = digest
         ET.SubElement(complete, "url").text = archive.name
-        ET.SubElement(choice, "host-os").text = "linux"
-        ET.SubElement(choice, "host-arch").text = host_arch
+        ET.SubElement(choice, "host-os").text = (
+            "macosx" if host.endswith("-macos") else "linux"
+        )
+        # SDK Manager reports the physical ARM CPU when running under Rosetta.
+        if host != "x86_64-macos":
+            ET.SubElement(choice, "host-arch").text = GUESTS[arch][1]
         tree.write(index, encoding="utf-8", xml_declaration=True)
 
 
 def install(work: Path, archive: Path, sdk: ReleaseAsset, jdk: ReleaseAsset) -> Path:
     host = host_triplet()
-    arch = host.split("-", 1)[0]
     source_archive = CACHE / "sdk-source.tar.gz"
     with tarfile.open(source_archive) as bundle:
         bundle.extractall(work, filter="data")
@@ -83,7 +87,7 @@ def install(work: Path, archive: Path, sdk: ReleaseAsset, jdk: ReleaseAsset) -> 
         with tarfile.open(CACHE / entry["name"]) as bundle:
             bundle.extractall(work / repo, filter="data")
     feed = work / "sdk/feed"
-    add_emulator(feed, archive, GUESTS[arch][1])
+    add_emulator(feed, archive, host)
     release = json.loads((source / "locks/release.json").read_text())
     manager_asset = release["components"]["cmdline-tools"]["name"].replace(
         "-x86_64-linux-gnu.zip", f"-{host}.zip"
@@ -93,9 +97,12 @@ def install(work: Path, archive: Path, sdk: ReleaseAsset, jdk: ReleaseAsset) -> 
     manager = work / "bootstrap/cmdline-tools"
     (manager / "bin/sdkmanager").chmod(0o755)
     destination = work / "installed"
+    interpreter = [sys.executable]
+    if sys.platform == "darwin":
+        interpreter[:0] = ["/usr/bin/arch", f"-{os.uname().machine}"]
     subprocess.run(
         [
-            sys.executable,
+            *interpreter,
             source / "scripts/install_sdk.py",
             "--feed",
             feed,
@@ -279,6 +286,26 @@ def boot(work: Path, emulator: Path, kernel_archive: Path, arch: str) -> None:
 
 def check_host_binaries(emulator: Path, host: str) -> None:
     arch = host.split("-", 1)[0]
+    if host.endswith("-macos"):
+        mach_o = []
+        for path in sorted(emulator.rglob("*")):
+            if path.is_file():
+                with path.open("rb") as stream:
+                    if stream.read(4) in {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"}:
+                        mach_o.append(path)
+        if emulator / "emulator" not in mach_o or emulator / "qemu-img" not in mach_o:
+            raise ValueError("The package is missing the macOS emulator or qemu-img")
+        subprocess.run(
+            [
+                "bash",
+                ROOT / "build-common/scripts/check-macho.sh",
+                "arm64" if arch == "aarch64" else arch,
+                "12.0",
+                *mach_o,
+            ],
+            check=True,
+        )
+        return
     machine = {"x86_64": "Advanced Micro Devices X86-64", "aarch64": "AArch64"}[arch]
     loader = HOST_LOADERS[host]
     for path in sorted(emulator.rglob("*")):
@@ -331,10 +358,13 @@ def main() -> None:
         raise FileNotFoundError(f"Build the emulator before verification: {archive}")
     inputs: Verification = json.loads((ROOT / "locks/verification.json").read_text())
     sdk, jdk = inputs["sdk"][host], inputs["jdk"][host]
-    kernel = inputs["guest_kernel"][arch]
+    assets = [sdk, jdk]
+    macos = host.endswith("-macos")
+    if not macos:
+        assets.append(inputs["guest_kernel"][arch])
     fetch_all(
         [(CACHE / "sdk-source.tar.gz", inputs["sdk_source"])]
-        + [(CACHE / entry["name"], entry) for entry in (sdk, jdk, kernel)]
+        + [(CACHE / entry["name"], entry) for entry in assets]
     )
     work = Path(mkdtemp(prefix="verify.", dir=OUT))
     print(f"Verification directory: {work}", flush=True)
@@ -354,7 +384,22 @@ def main() -> None:
     image = work / "probe.qcow2"
     subprocess.run([qemu_img, "create", "-f", "qcow2", image, "8M"], check=True)
     subprocess.run([qemu_img, "check", image], check=True)
-    boot(work, emulator, CACHE / kernel["name"], arch)
+    if macos:
+        subprocess.run(
+            [emulator / "emulator", "-list-avds"], env=environment, check=True
+        )
+        guests = ("aarch64",) if arch == "aarch64" else ("x86_64", "aarch64")
+        for guest in guests:
+            for suffix in ("", "-headless"):
+                backend = (
+                    emulator
+                    / "qemu"
+                    / f"darwin-{arch}"
+                    / f"qemu-system-{guest}{suffix}"
+                )
+                subprocess.run([backend, "-version"], env=environment, check=True)
+    else:
+        boot(work, emulator, CACHE / inputs["guest_kernel"][arch]["name"], arch)
 
 
 if __name__ == "__main__":

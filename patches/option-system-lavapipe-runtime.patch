@@ -20,10 +20,11 @@ Issue: https://issuetracker.google.com/issues/333829166
  add_subdirectory(android-ui)
 --- a/android/android-emugl/combined/CMakeLists.txt
 +++ b/android/android-emugl/combined/CMakeLists.txt
-@@ -1,3 +1,2 @@
+@@ -1,4 +1,3 @@
  # TODO(joshuaduong, b/231626582): Move/consolidate this file to vulkan-cereal.
  prebuilt(ANGLE)
 -prebuilt(VULKAN)
+
 --- a/android/build/cmake/config/emu-vulkan-config.cmake
 +++ b/android/build/cmake/config/emu-vulkan-config.cmake
 @@ -17,6 +17,8 @@

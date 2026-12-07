@@ -7,6 +7,21 @@ if [ -z "${BASH_VERSION:-}" ]; then
 fi
 set -euo pipefail
 
+if [[ $(uname -s) == Darwin ]]; then
+    target=${1:?Supply a build target}
+    if [[ $target != verify ]]; then
+        brew install bash cmake gnu-tar make nasm ninja pkgconf zstd
+    else
+        brew install make
+    fi
+    if [[ $target == qt || $target == graphics-angle ]]; then
+        if ! xcrun --sdk macosx metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+        fi
+    fi
+    exit
+fi
+
 # shellcheck source=/dev/null
 . /etc/os-release
 if [[ $ID == alpine ]]; then

@@ -23,6 +23,14 @@ on:
         description: Linux ARM64 with musl
         type: boolean
         default: false
+      aarch64-macos:
+        description: macOS ARM64
+        type: boolean
+        default: false
+      x86_64-macos:
+        description: macOS x86-64
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -72,6 +80,14 @@ jobs:
             "aarch64-linux-musl": {
               "runner": "ubuntu-26.04-arm",
               "image": "docker.io/library/alpine:3.24.4@sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29"
+            },
+            "aarch64-macos": {
+              "runner": "xcode-27",
+              "image": ""
+            },
+            "x86_64-macos": {
+              "runner": "xcode-27",
+              "image": ""
             }
           }
           JSON

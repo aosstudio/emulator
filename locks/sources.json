@@ -28,7 +28,7 @@
   },
   "netsim": {
     "build__bazel": {
-      "url": "https://android.googlesource.com/platform/build/bazel/+archive/0d382f91916499455604916a191e3bcf0cddf4fe.tar.gz",
+      "url": "https://android.googlesource.com/platform/build/bazel.git/+archive/0d382f91916499455604916a191e3bcf0cddf4fe.tar.gz",
       "archive": "build__bazel-0d382f91916499455604916a191e3bcf0cddf4fe.tar.gz",
       "license": "Apache-2.0",
       "directory": "build/bazel",
@@ -1756,7 +1756,7 @@
       "tree_sha256": "c162d51fb23d7868c7ea1da87635900d532783cda932dbbb5059b983a4a879f8"
     },
     "external__grpc": {
-      "url": "https://android.googlesource.com/platform/external/grpc-grpc/+archive/fea7de5acfa2da17203f8eea78f974b41bcb6807.tar.gz",
+      "url": "https://android.googlesource.com/platform/external/grpc-grpc.git/+archive/fea7de5acfa2da17203f8eea78f974b41bcb6807.tar.gz",
       "archive": "external__grpc-fea7de5acfa2da17203f8eea78f974b41bcb6807.tar.gz",
       "license": "Apache-2.0",
       "directory": "external/grpc",
@@ -1942,6 +1942,34 @@
       "license": "BSD-3-Clause and upstream notices",
       "file": "dist/go1.22.4.linux-arm64.tar.gz",
       "sha256": "a8e177c354d2e4a1b61020aca3562e27ea3e8f8247eca3170e3fa1e0c2f9e771"
+    },
+    "aarch64-macos": {
+      "url": "https://github.com/bazelbuild/bazel/releases/download/9.1.1rc1/bazel_nojdk-9.1.1rc1-darwin-arm64",
+      "archive": "bazel_nojdk-9.1.1rc1-darwin-arm64",
+      "license": "Apache-2.0",
+      "file": "bazel",
+      "sha256": "e77ee8b023ed2210f9f118633f923c9e841727269b7e92631ef02cf4d6685bb8"
+    },
+    "go_darwin_aarch64": {
+      "url": "https://go.dev/dl/go1.22.4.darwin-arm64.tar.gz",
+      "archive": "go1.22.4.darwin-arm64.tar.gz",
+      "license": "BSD-3-Clause and upstream notices",
+      "file": "dist/go1.22.4.darwin-arm64.tar.gz",
+      "sha256": "242b78dc4c8f3d5435d28a0d2cec9b4c1aa999b601fb8aa59fb4e5a1364bf827"
+    },
+    "x86_64-macos": {
+      "url": "https://github.com/bazelbuild/bazel/releases/download/9.1.1rc1/bazel_nojdk-9.1.1rc1-darwin-x86_64",
+      "archive": "bazel_nojdk-9.1.1rc1-darwin-x86_64",
+      "license": "Apache-2.0",
+      "file": "bazel",
+      "sha256": "e51c95f9f1f98b84d03b8317fe68fdfdb0db4758ac3b7540f6822493bbfe5bb7"
+    },
+    "go_darwin_x86_64": {
+      "url": "https://go.dev/dl/go1.22.4.darwin-amd64.tar.gz",
+      "archive": "go1.22.4.darwin-amd64.tar.gz",
+      "license": "BSD-3-Clause and upstream notices",
+      "file": "dist/go1.22.4.darwin-amd64.tar.gz",
+      "sha256": "c95967f50aa4ace34af0c236cbdb49a9a3e80ee2ad09d85775cb4462a5c19ed3"
     }
   },
   "netsim_musl_source": {
@@ -2917,6 +2945,23 @@
       "file": "package_metadata-0.0.13.tar.gz",
       "sha256": "755bd6c8a3751982e2555d96c913ec070954ca9d01f935563392255da4ebad72",
       "license": "Apache-2.0"
+    }
+  },
+  "macos": {
+    "libvpx": {
+      "url": "https://codeload.github.com/webmproject/libvpx/tar.gz/1024874c5919305883187e2953de8fcb4c3d7fa6",
+      "archive": "libvpx-macos-1024874.tar.gz",
+      "sha256": "274c00c0b21f03a9152e324b1989f73b74268aa8545b39ef5faccc50fdb56393",
+      "license": "BSD-3-Clause and upstream patent notices",
+      "tree_root": "libvpx-1024874c5919305883187e2953de8fcb4c3d7fa6",
+      "directory": "host-libraries/libvpx"
+    },
+    "e2fsprogs": {
+      "url": "https://android.googlesource.com/platform/external/e2fsprogs/+archive/3eb17241db7cd4408cc1bce9d25b602465ace8ff.tar.gz",
+      "archive": "e2fsprogs-macos-3eb1724.tar.gz",
+      "tree_sha256": "fc9fab461315e4d8d3523f11231d3155e985a4b64b530efe3fdcc24a2df285d7",
+      "license": "GPL-2.0-only AND LGPL-2.0-or-later AND BSD-3-Clause",
+      "directory": "host-libraries/e2fsprogs"
     }
   }
 }

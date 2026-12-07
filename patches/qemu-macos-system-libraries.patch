@@ -1,0 +1,202 @@
+Use Xcode for libxml2 and the FlatBuffers generator, and package the built Darwin Vulkan drivers.
+ANGLE uses Metal for native display rendering and SwiftShader supplies software Vulkan.
+https://issuetracker.google.com/issues/462005807
+https://issuetracker.google.com/issues/560079433
+
+--- a/android/build/cmake/config/emu-libxml2-config.cmake
++++ b/android/build/cmake/config/emu-libxml2-config.cmake
+@@ -9,31 +9,17 @@
+ # "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ # specific language governing permissions and limitations under the License.
+
+-get_filename_component(
+-  PREBUILT_ROOT
+-  "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/libxml2/${ANDROID_TARGET_TAG}"
+-  ABSOLUTE)
+-
+-set(LIBXML2_INCLUDE_DIR "${PREBUILT_ROOT}/include")
+-set(LIBXML2_INCLUDE_DIRS "${LIBXML2_INCLUDE_DIR}")
+-set(LIBXML2_LIBRARIES
+-    "${PREBUILT_ROOT}/lib/libxml2${CMAKE_STATIC_LIBRARY_SUFFIX}")
+-set(LIBXML2_DEFINITIONS "-DLIBXML_STATIC")
+-set(LIBXML2_FOUND TRUE)
+-
+-android_add_prebuilt_library(
+-  PACKAGE LibXml2
+-  MODULE LibXml2 LOCATION "${PREBUILT_ROOT}/lib/libxml2"
+-  INCLUDES "${PREBUILT_ROOT}/include"
+-  DEFINITIONS "LIBXML_STATIC"
+-  LIBNAME LibXml2
+-  URL "https://android.googlesource.com/platform/prebuilts/android-emulator-build/archive/+/refs/heads/emu-master-dev/libxml2-2.9.2.tar.gz"
+-  LOCAL "${ANDROID_QEMU2_TOP_DIR}/LICENSES/LICENSE.LIBXML2"
+-  NOTICE "https://github.com/GNOME/libxml2/blob/mainline/Copyright"
+-  LICENSE MIT)
+-
++set(LIBXML2_INCLUDE_DIR "${CMAKE_OSX_SYSROOT}/usr/include/libxml2")
++set(LIBXML2_INCLUDE_DIRS "${LIBXML2_INCLUDE_DIR}")
++set(LIBXML2_LIBRARIES "${CMAKE_OSX_SYSROOT}/usr/lib/libxml2.tbd")
++set(LIBXML2_FOUND TRUE)
++
++if(NOT TARGET LibXml2::LibXml2)
++  add_library(LibXml2::LibXml2 SHARED IMPORTED GLOBAL)
++  set_target_properties(LibXml2::LibXml2 PROPERTIES
++    IMPORTED_LOCATION "${LIBXML2_LIBRARIES}"
++    INTERFACE_INCLUDE_DIRECTORIES "${LIBXML2_INCLUDE_DIR}")
++  android_license(TARGET LibXml2::LibXml2 LIBNAME libxml2 SPDX None LICENSE None LOCAL None)
++endif()
+ set(PACKAGE_EXPORT
+-    "LIBXML2_INCLUDE_DIR;LIBXML2_INCLUDE_DIRS;LIBXML2_LIBRARIES;LIBXML2_FOUND;LIBXML2_DEFINITIONS"
+-)
+-
+-#
++    "LIBXML2_INCLUDE_DIR;LIBXML2_INCLUDE_DIRS;LIBXML2_LIBRARIES;LIBXML2_FOUND;LIBXML2_DEFINITIONS")
+--- a/android/build/cmake/config/emu-vulkan-config.cmake
++++ b/android/build/cmake/config/emu-vulkan-config.cmake
+@@ -59,30 +59,13 @@
+       # Swiftshader
+       "${PREBUILT_ROOT}/icds/libvk_swiftshader.dylib>lib64/vulkan/libvk_swiftshader.dylib"
+       "${PREBUILT_ROOT}/icds/vk_swiftshader_icd.json>lib64/vulkan/vk_swiftshader_icd.json"
+-      # Lavapipe
+-      "${PREBUILT_ROOT}/icds/libvulkan_lvp.dylib>lib64/vulkan/libvulkan_lvp.dylib"
+-      "${PREBUILT_ROOT}/icds/lvp_icd.json>lib64/vulkan/lvp_icd.json"
+-      # Lavapipe dependencies
+-      "${PREBUILT_ROOT}/icds/libLLVM.dylib>lib64/vulkan/libLLVM.dylib"
+-      "${PREBUILT_ROOT}/icds/libz3.4.15.dylib>lib64/vulkan/libz3.4.15.dylib"
+-      "${PREBUILT_ROOT}/icds/libzstd.1.dylib>lib64/vulkan/libzstd.1.dylib"
+       # for translating shaders to SPIRV
+       "${PREBUILT_ROOT}/glslangValidator>lib64/vulkan/glslangValidator"
+-      # MoltenVK
+-      "${PREBUILT_ROOT}/icds/libMoltenVK.dylib>lib64/vulkan/libMoltenVK.dylib"
+-      "${PREBUILT_ROOT}/icds/MoltenVK_icd.json>lib64/vulkan/MoltenVK_icd.json"
+       # Validation layer
+       "${PREBUILT_ROOT}/layers/libVkLayer_khronos_validation.dylib>lib64/vulkan/layers/libVkLayer_khronos_validation.dylib"
+       "${PREBUILT_ROOT}/layers/VkLayer_khronos_validation.json>lib64/vulkan/layers/VkLayer_khronos_validation.json"
+       # Shaders
+       ${VULKAN_COMMON_DEPENDENCIES})
+-      # KosmicKrisp is only necessary for mac_aarch64
+-      if(DARWIN_AARCH64)
+-        list(APPEND VULKAN_DEPENDENCIES
+-          "${PREBUILT_ROOT}/icds/libvulkan_kosmickrisp.dylib>lib64/vulkan/libvulkan_kosmickrisp.dylib"
+-          "${PREBUILT_ROOT}/icds/libkosmickrisp_icd.json>lib64/vulkan/libkosmickrisp_icd.json"
+-        )
+-      endif()
+   set(VULKAN_TEST_DEPENDENCIES
+       # Loader (for testing)
+       "${PREBUILT_ROOT}/libvulkan.dylib>testlib64/libvulkan.dylib"
+--- a/android/android-ui/modules/aemu-gl-init/src/android/opengl/emugl_config.cpp
++++ b/android/android-ui/modules/aemu-gl-init/src/android/opengl/emugl_config.cpp
+@@ -996,8 +996,6 @@
+     // zero all fields first.
+     memset(config, 0, sizeof(*config));
+
+-    const char DEFAULT_SOFTWARE_VULKAN_MODE[] = "lavapipe";
+-
+     std::vector<std::string> allowedOptions = {
+             "auto", "host", "lavapipe", "swiftshader", "swangle",
+     };
+@@ -1032,6 +1030,8 @@
+     sGpuOption = gpu_mode_requested;
+
+     // Select Vulkan mode
++    const std::string vulkan_mode_selected = "swiftshader";
++#if 0
+     std::string vulkan_mode_selected = gpu_mode_requested;
+
+     // TODO(b/367273570): fix the test runner to remove
+@@ -1088,6 +1090,8 @@
+         vulkan_mode_selected = "swiftshader";
+     }
+
++#endif
++
+     // Select GLES mode
+     std::string gles_mode_selected = gpu_mode_requested;
+     if (gles_mode_selected == "lavapipe") {
+@@ -1122,32 +1126,16 @@
+     if (gles_mode_selected == "auto") {
+         bool switchToSoftwareGles = false;
+
+-        // If the host GPU is not good enough to support Vulkan in auto mode,
+-        // use software rendering for GLES as well. This is mainly related to
+-        // the lack of OpenGL related checks we can do at this point, and
+-        // the longtail of old drivers causing problems on GLES rendering which
+-        // are not added into the server side deny list.
+-        if (no_window || async_query_host_gpu_blacklisted() ||
+-            !sufficientHostVulkanDriver) {
++        if (no_window || async_query_host_gpu_blacklisted()) {
+             switchToSoftwareGles = true;
+         }
+         if (switchToSoftwareGles) {
+             gles_mode_selected = "swangle";
+ #ifdef __APPLE__
+         } else if (needsNativeGLES31) {
+-            if (vulkan_mode_selected == "host" && hasMetal4()) {
+-                // On macOS, native host OpenGL is deprecated and only supports
+-                // GLES 3.0. When KosmicKrisp (Metal 4) host Vulkan is active,
+-                // use ANGLE on Vulkan so GLES 3.1 and compute shaders are
+-                // supported with hardware acceleration.
+-                dinfo("API level %d requires GLES 3.1, using ANGLE on Vulkan for GLES.",
+-                      api_level);
+-                gles_mode_selected = "angle";
+-            } else {
+-                dinfo("API level %d requires GLES 3.1, forcing software rendering for GLES.",
+-                      api_level);
+-                gles_mode_selected = "swangle";
+-            }
++            dinfo("API level %d requires GLES 3.1, using ANGLE on Metal for GLES.",
++                  api_level);
++            gles_mode_selected = "angle";
+ #endif
+         } else {
+             gles_mode_selected = "host";
+@@ -1362,7 +1350,7 @@
+     if (use_swangle) {
+         system->envSet("ANGLE_DEFAULT_PLATFORM", "swiftshader");
+     } else if (use_angle) {
+-        system->envSet("ANGLE_DEFAULT_PLATFORM", "vulkan");
++        system->envSet("ANGLE_DEFAULT_PLATFORM", "metal");
+     }
+
+     if (!strcmp(config->gles_backend, "swiftshader") ||
+--- a/android/third_party/CMakeLists.txt
++++ b/android/third_party/CMakeLists.txt
+@@ -167,12 +167,10 @@
+              FLATC_BINARY_DIR)
+   set(FLATC_BINARY_PATH)
+   cmake_path(APPEND FLATC_BINARY_DIR flatc OUTPUT_VARIABLE FLATC_BINARY_PATH)
+-  if(LINUX_X86_64 OR LINUX_AARCH64)
+-    # We will use the system toolchain as we require special libc++ bindings for the linux toolchain.
+-    set(EXTRA_FLATC_ARGS "")
+-  else()
+-    set(EXTRA_FLATC_ARGS "-DCMAKE_TOOLCHAIN_FILE=${ANDROID_QEMU2_TOP_DIR}/android/build/cmake/toolchain-${ANDROID_HOST_TAG}.cmake")
+-  endif()
++  set(EXTRA_FLATC_ARGS
++      "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}"
++      "-DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
++      "-DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT}")
+   externalproject_add(
+     flatbuffers-flatc
+     SOURCE_DIR ${AOSP_ROOT}/external/flatbuffers
+@@ -325,7 +323,7 @@
+   set(DECOMPRESSOR ON)
+   set(CLI OFF)
+   if(DARWIN_AARCH64)
+-    set(ASTCDEC_LIB_NAME astcdec-native-static)
++    set(ASTCDEC_LIB_NAME astcdec-neon-static)
+   else()
+     set(ISA_AVX2 ON)
+     set(ASTCDEC_LIB_NAME astcdec-avx2-static)
+--- a/android/build/cmake/android.cmake
++++ b/android/build/cmake/android.cmake
+@@ -552,10 +552,7 @@
+   cmake_parse_arguments(sign "${options}" "${oneValueArgs}" "${multiValueArgs}"
+                         ${ARGN})
+   if(sign_INSTALL)
+-    install(
+-      CODE "message(STATUS \"Signing   : ${sign_INSTALL}\")
+-      execute_process(COMMAND codesign --deep -s - --entitlements ${ANDROID_QEMU2_TOP_DIR}/entitlements.plist ${sign_INSTALL})"
+-    )
++    return()
+   else()
+     # Code signing cannot be done when cross compiling, unless we port something
+     # like https://github.com/thefloweringash/sigtool

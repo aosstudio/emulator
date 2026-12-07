@@ -32,6 +32,7 @@ def archive_path(stage: str, host: str) -> Path:
 
 
 def cache_name(stage: str, host: str, archive: Path) -> str:
+    macos = host.endswith("-macos")
     graphics = stage.startswith("graphics-")
     recipe = "graphics" if graphics else stage
     files = [
@@ -56,6 +57,8 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
     elif stage == "qt":
         inputs["qt"] = sources["qt"]
         files.append(ROOT / "locks/qt-runtime.tsv")
+        if macos:
+            files.extend(patches.glob("qt-*.patch"))
     elif stage == "netsim":
         inputs.update(
             {key: value for key, value in sources.items() if key.startswith("netsim")}
@@ -71,15 +74,25 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
             files.extend(patches.glob(f"{prefix}-*.patch"))
     else:
         inputs["core"] = sources["core"]
+        if macos:
+            inputs["macos"] = sources["macos"]
+        platform_recipe = (
+            "darwin-system-deps.cmake" if macos else "linux-system-deps.cmake"
+        )
         files.extend(
             ROOT / "scripts" / name
-            for name in ("glib-musl-config.sh", "linux-system-deps.cmake", "package.py")
+            for name in ("glib-musl-config.sh", platform_recipe, "package.py")
         )
         files.extend(patches.glob("*.patch"))
         files.append(archive_path("firmware", host))
-        files.extend(archive_path(component, host) for component in COMPONENTS)
+        files.extend(
+            archive_path(component, host)
+            for component in COMPONENTS
+            if component != "graphics-mesa" or not macos
+        )
     records = {path.relative_to(ROOT).as_posix(): sha256_file(path) for path in files}
-    key = json.dumps([os.environ["HOST_IMAGE"], inputs, records], sort_keys=True)
+    toolchain = os.environ["DEVELOPER_DIR" if macos else "HOST_IMAGE"]
+    key = json.dumps([toolchain, inputs, records], sort_keys=True)
     return f"{sha256(key.encode()).hexdigest()}-{archive.name}"
 
 
