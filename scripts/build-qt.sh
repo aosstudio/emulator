@@ -16,7 +16,7 @@ if [[ $EMU_HOST == *-macos ]]; then
     done
 fi
 common=(
-    -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$install"
+    -GNinja -DCMAKE_BUILD_TYPE=Release
     "-DCMAKE_C_COMPILER=$CC" "-DCMAKE_CXX_COMPILER=$CXX"
     -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
     -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF
@@ -24,11 +24,19 @@ common=(
 )
 base_options=(-DFEATURE_xcb=ON)
 platform_plugin=libqxcbAndroidEmu.so
+install_prefix=$install
+destdir=
 if [[ $EMU_HOST == *-macos ]]; then
+    # Stage a fixed install prefix so it can be recorded in Qt's build metadata.
+    install_prefix=/qt
+    destdir=$work/stage
+    export LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-reproducible,-S"
     common+=("-DCMAKE_OSX_ARCHITECTURES=$EMU_MAC_ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)
-    base_options=(-DFEATURE_xcb=OFF -DFEATURE_framework=OFF)
+    # Use the installed relative RPATH at link time so it also determines the UUID.
+    base_options=(-DFEATURE_xcb=OFF -DFEATURE_framework=OFF -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON)
     platform_plugin=libqcocoaAndroidEmu.dylib
 fi
+common+=("-DCMAKE_INSTALL_PREFIX=$install_prefix")
 prefix=$install
 if [[ -n "$overlay" ]]; then
     prefix="$install;$overlay/usr"
@@ -39,7 +47,7 @@ cmake -S "$sources/qtbase" -B "$work/qtbase" "${common[@]}" \
     -DCMAKE_PREFIX_PATH="$prefix" -DQT_LIBINFIX=AndroidEmu \
     "${base_options[@]}" -DFEATURE_glib=OFF
 cmake --build "$work/qtbase" --parallel "$jobs"
-cmake --install "$work/qtbase" --strip
+DESTDIR="$destdir" cmake --install "$work/qtbase" --strip
 for module in qtsvg qtimageformats; do
     options=()
     if [[ "$module" = qtimageformats && $EMU_HOST != *-macos ]]; then
@@ -52,8 +60,17 @@ for module in qtsvg qtimageformats; do
     cmake -S "$sources/$module" -B "$work/$module" "${common[@]}" \
         -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON ${options[@]+"${options[@]}"}
     cmake --build "$work/$module" --parallel "$jobs"
-    cmake --install "$work/$module" --strip
+    DESTDIR="$destdir" cmake --install "$work/$module" --strip
 done
+if [[ $EMU_HOST == *-macos ]]; then
+    sed -i '' "s|^prefix=/qt\$|prefix=\${pcfiledir}/../..|" "$install"/lib/pkgconfig/*.pc
+    # These installed files describe QtBase sources that live outside the archive.
+    sed -i '' "s|$sources/qtbase|/usr/src/aosstudio-emulator/source/qt/qtbase|g" \
+        "$install/lib/cmake/Qt6BuildInternals/QtBuildInternalsExtra.cmake" \
+        "$install"/mkspecs/modules/qt_ext_*.pri
+    sed -i '' 's|^original_cmake_path=.*|original_cmake_path=cmake|' \
+        "$install/bin/qt-cmake" "$install/libexec/qt-cmake-private"
+fi
 for tool in moc uic rcc; do
     "$install/libexec/$tool" --version
 done

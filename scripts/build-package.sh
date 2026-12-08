@@ -88,20 +88,22 @@ if [[ $EMU_HOST == *-macos ]]; then
     fi
     configure_host=("--build=$build_arch-apple-darwin" "--host=$EMU_ARCH-apple-darwin")
     ffmpeg_host=("--arch=$EMU_MAC_ARCH" --target-os=darwin)
-    export LDFLAGS="${LDFLAGS:+$LDFLAGS }-arch $EMU_MAC_ARCH"
+    export LDFLAGS="${LDFLAGS:+$LDFLAGS }-arch $EMU_MAC_ARCH -Wl,-reproducible"
     mkdir -p "$work/libvpx" "$work/e2fsprogs" "$prefix/sbin"
     (
         cd "$work/libvpx"
+        # libvpx includes its configure command in the library.
         "$src/host-libraries/libvpx/configure" --target="$EMU_MAC_ARCH-darwin20-gcc" \
-            --prefix="$prefix" --enable-pic --disable-examples --disable-tools \
+            --prefix=/usr/local --enable-pic --disable-examples --disable-tools \
             --disable-docs --disable-unit-tests --disable-shared
         "$build_make" -j "$jobs"
-        "$build_make" install
+        "$build_make" install DESTDIR="$host_libraries"
+        sed -i '' "s|^prefix=/usr/local\$|prefix=\${pcfiledir}/../..|" "$prefix/lib/pkgconfig/vpx.pc"
     )
     (
         cd "$work/e2fsprogs"
         "$src/host-libraries/e2fsprogs/configure" ${configure_host[@]+"${configure_host[@]}"} \
-            --prefix="$prefix" --enable-libuuid --enable-libblkid --disable-nls --disable-uuidd \
+            --prefix=/usr/local --sysconfdir=/etc --enable-libuuid --enable-libblkid --disable-nls --disable-uuidd \
             --disable-e2initrd-helper --disable-defrag --disable-fuse2fs
         "$build_make" -j "$jobs" libs
         "$build_make" -j "$jobs" -C e2fsck e2fsck

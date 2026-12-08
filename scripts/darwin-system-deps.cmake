@@ -17,5 +17,7 @@ if(PROJECT_NAME STREQUAL "Android-Emulator")
       "@loader_path/lib64/qt/lib"
       "@loader_path/../../lib64"
       "@loader_path/../../lib64/qt/lib")
+  # Keep the UUID independent of the build directory for every linked library.
+  set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
   set(RUNTIME_OS_PROPERTIES "BUILD_WITH_INSTALL_RPATH=ON")
 endif()

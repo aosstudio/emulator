@@ -40,7 +40,7 @@ if [[ $EMU_HOST == *-macos ]]; then
         exit 1
     fi
     EMU_TAR=gtar
-    export EMU_MAC_ARCH MACOSX_DEPLOYMENT_TARGET=12.0
+    export EMU_MAC_ARCH MACOSX_DEPLOYMENT_TARGET=12.0 ZERO_AR_DATE=1
     export CC=clang CXX=clang++
 else
     mkdir -p "$EMU_COMPONENTS"

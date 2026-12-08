@@ -129,6 +129,7 @@ case "$component" in
         if [[ $EMU_HOST == *-macos ]]; then
             # Keep the intermediate LLVM archive small on macOS.
             build_type=Release
+            export LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-reproducible"
         fi
         cmake -S "$src/swiftshader-vulkan" -B "$work/swiftshader-vulkan" "${cmake_options[@]}" \
             "-DCMAKE_BUILD_TYPE=$build_type" \
@@ -238,6 +239,7 @@ ARGS
         if [[ $EMU_HOST == *-macos ]]; then
             cat >> "$work/angle/args.gn" <<ARGS
 target_os = "mac"
+symbol_level = 0
 mac_deployment_target = "12.0"
 mac_sdk_path = "$(xcrun --sdk macosx --show-sdk-path)"
 use_system_xcode = true

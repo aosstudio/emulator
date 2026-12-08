@@ -51,6 +51,12 @@ gmake verify
 
 Run `verify` with a Python interpreter for the package architecture. It checks SDK Manager installation, Mach-O architectures and deployment targets, emulator startup and AVD listing, and creation and integrity checking of a disk image with `qemu-img`. The graphics package includes ANGLE with Metal and SwiftShader with a software Vulkan ICD.
 
+### Reproducing CI builds
+
+macOS CI gets CMake from Homebrew. The version can vary between jobs or reruns as runner images and Homebrew formulae change, even with the same Xcode version and source revisions. CMake version differences can affect artifact hashes. For example, CMake 4.4.5 and 4.5.1 generated different policy ranges in Qt's `Qt6Targets.cmake`.
+
+For a byte-for-byte comparison, find the CMake version in the dependency setup log of the job that built the artifact and match it locally. Use `cmake --version` to check your local version. For a cache hit, check the original build job's log. Rebuild in a fresh work directory after changing CMake versions.
+
 ## Build cache
 
 Builds on a branch store the shared firmware, host component archives, and Emulator ZIPs in that branch's draft release. A later build reuses an archive when its build inputs match. Each restored archive is checked against the release asset's SHA-256, and restored Emulator ZIPs still run the normal verification job. Builds on `main` publish the verified ZIPs for the selected ABIs to Nightly.
