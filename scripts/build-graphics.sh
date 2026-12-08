@@ -182,7 +182,13 @@ case "$component" in
         if [[ $EMU_HOST == *-macos ]]; then
             apply_one angle/third_party/zlib angle-zlib-macos-fdopen
         fi
-        "$python" "$src/gn/build/gen.py" --no-last-commit-position --out-path="$work/gn"
+        (
+            # GN runs on the build host. ANGLE selects its target CPU below.
+            if [[ $EMU_HOST == *-macos ]]; then
+                unset CFLAGS CXXFLAGS LDFLAGS
+            fi
+            "$python" "$src/gn/build/gen.py" --no-last-commit-position --out-path="$work/gn"
+        )
         # Pin the version header because the source archive contains no Git metadata.
         cat > "$work/gn/last_commit_position.h" <<'GN_VERSION'
 #pragma once
