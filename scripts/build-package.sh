@@ -248,10 +248,13 @@ cmake -S "$qemu" -B "$build" -GNinja -DCMAKE_BUILD_TYPE=Release \
     -DUSE_ANGLE_SHADER_PARSER=OFF \
     -DOPTION_CRASHUPLOAD=NONE -DQTWEBENGINE=OFF -DWEBRTC=OFF \
     -DOPTION_SDK_TOOLS_REVISION=37.3.10 -DOPTION_SDK_TOOLS_BUILD_NUMBER=0
-cmake --build "$build" --parallel "$jobs" --target \
-    emulator emulator-check qemu-img mksdcard crashreport crashpad_handler qsn \
-    nimble_bridge emulator_make_ext4fs android-emu-shared gfxstream_backend image_converter \
-    "${qemu_targets[@]}"
+emulator_targets=(emulator emulator-check qemu-img mksdcard crashreport crashpad_handler qsn
+    nimble_bridge emulator_make_ext4fs android-emu-shared gfxstream_backend)
+# Upstream omits image_converter when cross-compiling from Apple Silicon to Intel.
+if [[ $EMU_HOST != x86_64-macos ]] || ninja -C "$build" -t query image_converter >/dev/null 2>&1; then
+    emulator_targets+=(image_converter)
+fi
+cmake --build "$build" --parallel "$jobs" --target "${emulator_targets[@]}" "${qemu_targets[@]}"
 product="$work/install/emulator"
 cmake --install "$build" --prefix "$product" --component Unspecified ${install_strip[@]+"${install_strip[@]}"}
 install -m 755 "$parts/qt/lib/$qt_opengl" "$product/lib64/qt/lib/"
