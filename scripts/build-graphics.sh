@@ -181,6 +181,7 @@ case "$component" in
         ;;
     graphics-angle)
         apply_one gn gn-native-libc
+        apply_one angle angle-bundled-swiftshader-icd
         apply_one angle angle-shader-vars-stdint
         apply_one angle/third_party/abseil-cpp angle-abseil-str-format-stdint
         apply_one angle/third_party/vulkan_memory_allocator angle-vma-include-cstdio

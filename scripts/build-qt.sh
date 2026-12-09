@@ -35,6 +35,10 @@ if [[ $EMU_HOST == *-macos ]]; then
     # Use the installed relative RPATH at link time so it also determines the UUID.
     base_options=(-DFEATURE_xcb=OFF -DFEATURE_framework=OFF -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON)
     platform_plugin=libqcocoaAndroidEmu.dylib
+else
+    # Qt prefers static Zstd. Keep its symbols private to Qt so the Mesa
+    # drivers resolve their own Zstd symbols when they share the process.
+    export LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,--exclude-libs,libzstd.a"
 fi
 common+=("-DCMAKE_INSTALL_PREFIX=$install_prefix")
 prefix=$install

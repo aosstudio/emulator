@@ -39,7 +39,7 @@ for change in optional-bundled-demo-assets guard-tcmalloc-packaging linux-util-l
     glibc-strlcpy system-shared-libuuid \
     memory-watch-stdint linux-native-driver-cxx-runtime qemu-device-tree-source-libfdt \
     netsim-os-utils-stdint headless-pulse-const-signatures \
-    qemu-guard-optional-tcmalloc-hooks system-shared-libunwind gfxstream-honor-angle-parser-option \
+    qemu-guard-optional-tcmalloc-hooks system-shared-libunwind \
     deterministic-license-notices qemu-native-arm64 qemu-trace-header-suffix system-shared-libvpx; do
     patch -t -p1 -d "$qemu" < "$root/patches/$change.patch"
 done
@@ -168,6 +168,8 @@ virtualscene="$prebuilts/common/virtualscene"
 mkdir -p "$virtualscene/default"
 install -m 644 assets/virtualscene/default{,360}.{jpg,mp4} "$virtualscene/default/"
 ln -s "$src/external/angle/include" "$prebuilts/common/ANGLE/$host_tag/include"
+ln -s "$src/external/angle/src/libShaderTranslator/ShaderTranslator.h" \
+    "$prebuilts/common/ANGLE/$host_tag/include/ShaderTranslator.h"
 mkdir -p "$prebuilts/common/netsim/$host_tag"
 install -m 755 "$parts/netsim/netsimd" "$prebuilts/common/netsim/$host_tag/"
 mkdir -p "$prebuilts/common/virglrenderer/$host_tag/include"
@@ -254,7 +256,6 @@ cmake -S "$qemu" -B "$build" -GNinja -DCMAKE_BUILD_TYPE=Release \
     -DAOS_MUSL="$musl" -DAOS_EMULATOR_ARCH="$EMU_ARCH" \
     -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFLATBUFFERS_INSTALL=OFF \
     -DOPTION_BAZEL=OFF -DOPTION_BUNDLE_DEMO_ASSETS=OFF -DOPTION_MINBUILD=ON \
-    -DUSE_ANGLE_SHADER_PARSER=OFF \
     -DOPTION_CRASHUPLOAD=NONE -DQTWEBENGINE=OFF -DWEBRTC=OFF \
     -DOPTION_SDK_TOOLS_REVISION=37.3.10 -DOPTION_SDK_TOOLS_BUILD_NUMBER=0
 emulator_targets=(emulator emulator-check qemu-img mksdcard crashreport crashpad_handler qsn
