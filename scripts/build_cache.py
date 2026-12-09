@@ -70,10 +70,26 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
         files.extend(patches.glob("rules-rust-*.patch"))
     elif graphics:
         files.append(ROOT / "locks/graphics.json")
+        if stage == "graphics-vulkan" and host == "aarch64-macos":
+            inputs["macos_vulkan_drivers"] = sources["macos_vulkan_drivers"]
+            files.append(ROOT / "scripts/build-macos-vulkan-drivers.sh")
+            files.extend(patches.glob("moltenvk-*.patch"))
         for prefix in ("angle", "glslang", "gn", "robin-hood", "swiftshader", "vulkan"):
             files.extend(patches.glob(f"{prefix}-*.patch"))
     else:
         inputs["core"] = sources["core"]
+        inputs["virtualscene"] = sources["virtualscene"]
+        scene = ROOT / "assets/virtualscene"
+        files.extend(
+            scene / name
+            for name in (
+                "default.jpg",
+                "default360.jpg",
+                "default.mp4",
+                "default360.mp4",
+                "ATTRIBUTION.md",
+            )
+        )
         if macos:
             inputs["macos"] = sources["macos"]
         if host == "aarch64-macos":

@@ -14,6 +14,9 @@ if [[ $(uname -s) == Darwin ]]; then
     else
         brew install make
     fi
+    if [[ $target == graphics-vulkan && ${EMU_HOST:-aarch64-macos} == aarch64-macos ]]; then
+        brew install meson
+    fi
     if [[ $target == qt || $target == graphics-angle ]]; then
         if ! xcrun --sdk macosx metal --version; then
             xcodebuild -downloadComponent MetalToolchain

@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
@@ -82,6 +83,43 @@ def fetch(destination: Path, entry: Input) -> None:
             if path == destination:
                 return ""
             raise
+
+    url = entry["url"]
+    if url.startswith("https://ghcr.io/v2/homebrew/core/"):
+        if destination.is_file() and checksum(destination) == expected:
+            return
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(
+            prefix=".download-", dir=destination.parent
+        ) as directory:
+            temporary = Path(directory) / destination.name
+            # GitHub's public Homebrew blobs accept the anonymous registry token.
+            subprocess.run(
+                [
+                    "curl",
+                    "--disable",
+                    "--fail",
+                    "--silent",
+                    "--show-error",
+                    "--location",
+                    "--proto",
+                    "=https",
+                    "--proto-redir",
+                    "=https",
+                    "--retry",
+                    "3",
+                    "--header",
+                    "Authorization: Bearer QQ==",
+                    "--output",
+                    temporary,
+                    url,
+                ],
+                check=True,
+            )
+            if checksum(temporary) != expected:
+                raise ValueError(f"SHA-256 mismatch for {url}")
+            temporary.replace(destination)
+        return
 
     for attempt in range(1, 4):
         try:

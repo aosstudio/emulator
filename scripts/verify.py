@@ -295,6 +295,37 @@ def check_host_binaries(emulator: Path, host: str) -> None:
                         mach_o.append(path)
         if emulator / "emulator" not in mach_o or emulator / "qemu-img" not in mach_o:
             raise ValueError("The package is missing the macOS emulator or qemu-img")
+        vulkan = emulator / "lib64/vulkan"
+        kosmickrisp = vulkan / "libvulkan_kosmickrisp.dylib"
+        icds = {"vk_swiftshader_icd.json": "libvk_swiftshader.dylib"}
+        if arch == "aarch64":
+            icds.update(
+                {
+                    "lvp_icd.json": "libvulkan_lvp.dylib",
+                    "MoltenVK_icd.json": "libMoltenVK.dylib",
+                    "libkosmickrisp_icd.json": kosmickrisp.name,
+                }
+            )
+        for manifest, library in icds.items():
+            icd = json.loads((vulkan / manifest).read_text())
+            if (
+                vulkan / library not in mach_o
+                or icd["ICD"]["library_path"] != f"./{library}"
+            ):
+                raise ValueError(f"Invalid macOS Vulkan ICD {manifest}")
+        if arch == "aarch64":
+            # The upstream selection only loads this Metal 4 driver on capable hosts.
+            mach_o.remove(kosmickrisp)
+            subprocess.run(
+                [
+                    "bash",
+                    ROOT / "build-common/scripts/check-macho.sh",
+                    "arm64",
+                    "26.0",
+                    kosmickrisp,
+                ],
+                check=True,
+            )
         subprocess.run(
             [
                 "bash",
@@ -369,6 +400,21 @@ def main() -> None:
     work = Path(mkdtemp(prefix="verify.", dir=OUT))
     print(f"Verification directory: {work}", flush=True)
     emulator = install(work, archive, sdk, jdk)
+    for name in (
+        "Toren1BD.obj",
+        "Toren1BD.mtl",
+        "Toren1BD.posters",
+        "Toren1BD_Main.png",
+        "Toren1BD_Decor.png",
+        "poster.png",
+        "default.jpg",
+        "default360.jpg",
+        "default.mp4",
+        "default360.mp4",
+    ):
+        path = emulator / "resources" / name
+        if path.stat().st_size == 0:
+            raise ValueError(f"Empty virtual scene resource: {path}")
     check_host_binaries(emulator, host)
     environment = os.environ | {"HOME": str(work), "ANDROID_HOME": str(emulator.parent)}
     version = subprocess.check_output(

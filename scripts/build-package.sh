@@ -163,6 +163,10 @@ mkdir -p "$prebuilts/qt" "$prebuilts/common"
 ln -s "$parts/qt" "$prebuilts/qt/$host_tag"
 ln -s "$parts/qt" "$prebuilts/qt/$host_tag-nowebengine"
 cp -a "$parts/graphics/common/." "$prebuilts/common/"
+virtualscene="$prebuilts/common/virtualscene"
+"$python" scripts/inputs.py virtualscene "$virtualscene"
+mkdir -p "$virtualscene/default"
+install -m 644 assets/virtualscene/default{,360}.{jpg,mp4} "$virtualscene/default/"
 ln -s "$src/external/angle/include" "$prebuilts/common/ANGLE/$host_tag/include"
 mkdir -p "$prebuilts/common/netsim/$host_tag"
 install -m 755 "$parts/netsim/netsimd" "$prebuilts/common/netsim/$host_tag/"
@@ -268,6 +272,9 @@ for component in qt netsim graphics firmware; do
     cp -a "$parts/$component/licenses/." "$product/licenses/$component/"
 done
 install -m 644 "$parts/netsim/LICENSE" "$product/licenses/netsim/LICENSE"
+mkdir -p "$product/licenses/virtualscene"
+install -m 644 assets/virtualscene/ATTRIBUTION.md "$product/licenses/virtualscene/"
+install -m 644 "$qemu/COPYING" "$product/licenses/virtualscene/GPL-2.0.txt"
 if [[ $EMU_HOST == *-macos ]]; then
     for library in "$product/lib64/qt/lib/"*.6.5.3.dylib; do
         ln -s "${library##*/}" "${library%.5.3.dylib}.dylib"
@@ -283,6 +290,12 @@ if [[ $EMU_HOST == *-macos ]]; then
         # Strip debug records with Apple's tool before signing the staged file.
         xcrun strip -S "$binary"
         case "${binary##*/}" in
+            emulator)
+                # Sign outside the install tree so codesign treats the launcher as a standalone Mach-O.
+                cp -p "$binary" "$work/emulator"
+                codesign --force --sign - --timestamp=none "$work/emulator"
+                mv -f "$work/emulator" "$binary"
+                ;;
             qemu-system-* | emulator-check)
                 codesign --force --sign - --timestamp=none \
                     --entitlements "$qemu/entitlements.plist" "$binary"

@@ -27,7 +27,7 @@ sudo bash ci/host-deps.sh package
 make package JOBS="$(nproc)"
 ```
 
-The emulator ZIP is `out/dist/aosstudio-emulator-37.3.10-<host>.zip`. Run `make package-name` to print its filename. The ZIP includes the component license notices. The release's source revision records the build input locks. Verification installs the ZIP through an isolated SDK Manager repository, checks the architecture and libc of the payload, and boots the matching guest kernel with the packaged headless executable. The musl builds load X11 and XCB libraries from the host's package manager.
+The emulator ZIP is `out/dist/aosstudio-emulator-37.3.10-<host>.zip`. Run `make package-name` to print its filename. The ZIP includes the component license notices. The release's source revision records the build input locks. The package includes the default 3D camera scene and four fallback media files. The fallback videos are stored as H.264 MP4 inputs so each host packages the same bytes. Asset credits are included under `emulator/licenses/virtualscene/`. Verification installs the ZIP through an isolated SDK Manager repository, checks the architecture and libc of the payload, and boots the matching guest kernel with the packaged headless executable. The musl builds load X11 and XCB libraries from the host's package manager.
 
 ```bash
 sudo bash ci/host-deps.sh verify
@@ -49,7 +49,7 @@ gmake build JOBS="$(sysctl -n hw.logicalcpu)"
 gmake verify
 ```
 
-Run `verify` with a Python interpreter for the package architecture. It checks SDK Manager installation, Mach-O architectures and deployment targets, emulator startup and AVD listing, and creation and integrity checking of a disk image with `qemu-img`. The graphics package includes ANGLE with Metal and SwiftShader with a software Vulkan ICD.
+Run `verify` with a Python interpreter for the package architecture. It checks SDK Manager installation, Mach-O architectures and deployment targets, emulator startup and AVD listing, and creation and integrity checking of a disk image with `qemu-img`. On Apple Silicon, automatic Vulkan selection uses Lavapipe in headless mode or on standard AVDs without Metal 4. Vulkan in host mode uses KosmicKrisp on macOS 26 with Metal 4 and falls back to MoltenVK on other supported systems. The rest of the package supports macOS 12. The Intel package uses the upstream SwiftShader Vulkan fallback.
 
 ### Reproducing CI builds
 

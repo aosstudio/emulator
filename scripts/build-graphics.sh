@@ -127,6 +127,7 @@ case "$component" in
         apply_one swiftshader-vulkan swiftshader-lru-cache-cstdint
         build_type=RelWithDebInfo
         if [[ $EMU_HOST == *-macos ]]; then
+            apply_one swiftshader-vulkan swiftshader-darwin-shm-open
             # Keep the intermediate LLVM archive small on macOS.
             build_type=Release
             export LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-reproducible"
@@ -159,6 +160,9 @@ case "$component" in
         build_prefix glslang -DBUILD_EXTERNAL=ON -DENABLE_OPT=ON -DGLSLANG_TESTS=OFF \
             -DSPIRV-Headers_SOURCE_DIR="$src/SPIRV-Headers" -DSPIRV_SKIP_TESTS=ON
         install -m 755 "$prefix/bin/glslangValidator" "$vulkan/"
+        if [[ $EMU_HOST == aarch64-macos ]]; then
+            bash scripts/build-macos-vulkan-drivers.sh "$work/macos-vulkan" "$vulkan" "$stage/licenses"
+        fi
         build_prefix Vulkan-Utility-Libraries
         build_prefix jsoncpp -DBUILD_SHARED_LIBS=OFF -DJSONCPP_WITH_TESTS=OFF
         apply_one robin-hood-hashing robin-hood-include-cstdint

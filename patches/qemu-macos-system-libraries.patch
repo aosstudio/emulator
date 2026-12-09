@@ -1,5 +1,5 @@
 Use Xcode for libxml2 and the FlatBuffers generator, and package the built Darwin Vulkan drivers.
-ANGLE uses Metal for native display rendering and SwiftShader supplies software Vulkan.
+Package the ICDs selected by QEMU's Darwin Vulkan backend and use static LLVM for Lavapipe.
 https://issuetracker.google.com/issues/462005807
 https://issuetracker.google.com/issues/560079433
 
@@ -52,7 +52,7 @@ https://issuetracker.google.com/issues/560079433
 +    "LIBXML2_INCLUDE_DIR;LIBXML2_INCLUDE_DIRS;LIBXML2_LIBRARIES;LIBXML2_FOUND;LIBXML2_DEFINITIONS")
 --- a/android/build/cmake/config/emu-vulkan-config.cmake
 +++ b/android/build/cmake/config/emu-vulkan-config.cmake
-@@ -59,30 +59,13 @@
+@@ -64,30 +64,23 @@
        # Swiftshader
        "${PREBUILT_ROOT}/icds/libvk_swiftshader.dylib>lib64/vulkan/libvk_swiftshader.dylib"
        "${PREBUILT_ROOT}/icds/vk_swiftshader_icd.json>lib64/vulkan/vk_swiftshader_icd.json"
@@ -80,84 +80,19 @@ https://issuetracker.google.com/issues/560079433
 -          "${PREBUILT_ROOT}/icds/libkosmickrisp_icd.json>lib64/vulkan/libkosmickrisp_icd.json"
 -        )
 -      endif()
++  if(DARWIN_AARCH64)
++    list(APPEND VULKAN_DEPENDENCIES
++      "${PREBUILT_ROOT}/icds/libvulkan_lvp.dylib>lib64/vulkan/libvulkan_lvp.dylib"
++      "${PREBUILT_ROOT}/icds/lvp_icd.json>lib64/vulkan/lvp_icd.json"
++      "${PREBUILT_ROOT}/icds/libMoltenVK.dylib>lib64/vulkan/libMoltenVK.dylib"
++      "${PREBUILT_ROOT}/icds/MoltenVK_icd.json>lib64/vulkan/MoltenVK_icd.json"
++      "${PREBUILT_ROOT}/icds/libvulkan_kosmickrisp.dylib>lib64/vulkan/libvulkan_kosmickrisp.dylib"
++      "${PREBUILT_ROOT}/icds/libkosmickrisp_icd.json>lib64/vulkan/libkosmickrisp_icd.json"
++    )
++  endif()
    set(VULKAN_TEST_DEPENDENCIES
        # Loader (for testing)
        "${PREBUILT_ROOT}/libvulkan.dylib>testlib64/libvulkan.dylib"
---- a/android/android-ui/modules/aemu-gl-init/src/android/opengl/emugl_config.cpp
-+++ b/android/android-ui/modules/aemu-gl-init/src/android/opengl/emugl_config.cpp
-@@ -996,8 +996,6 @@
-     // zero all fields first.
-     memset(config, 0, sizeof(*config));
-
--    const char DEFAULT_SOFTWARE_VULKAN_MODE[] = "lavapipe";
--
-     std::vector<std::string> allowedOptions = {
-             "auto", "host", "lavapipe", "swiftshader", "swangle",
-     };
-@@ -1032,6 +1030,8 @@
-     sGpuOption = gpu_mode_requested;
-
-     // Select Vulkan mode
-+    const std::string vulkan_mode_selected = "swiftshader";
-+#if 0
-     std::string vulkan_mode_selected = gpu_mode_requested;
-
-     // TODO(b/367273570): fix the test runner to remove
-@@ -1088,6 +1090,8 @@
-         vulkan_mode_selected = "swiftshader";
-     }
-
-+#endif
-+
-     // Select GLES mode
-     std::string gles_mode_selected = gpu_mode_requested;
-     if (gles_mode_selected == "lavapipe") {
-@@ -1122,32 +1126,16 @@
-     if (gles_mode_selected == "auto") {
-         bool switchToSoftwareGles = false;
-
--        // If the host GPU is not good enough to support Vulkan in auto mode,
--        // use software rendering for GLES as well. This is mainly related to
--        // the lack of OpenGL related checks we can do at this point, and
--        // the longtail of old drivers causing problems on GLES rendering which
--        // are not added into the server side deny list.
--        if (no_window || async_query_host_gpu_blacklisted() ||
--            !sufficientHostVulkanDriver) {
-+        if (no_window || async_query_host_gpu_blacklisted()) {
-             switchToSoftwareGles = true;
-         }
-         if (switchToSoftwareGles) {
-             gles_mode_selected = "swangle";
- #ifdef __APPLE__
-         } else if (needsNativeGLES31) {
--            if (vulkan_mode_selected == "host" && hasMetal4()) {
--                // On macOS, native host OpenGL is deprecated and only supports
--                // GLES 3.0. When KosmicKrisp (Metal 4) host Vulkan is active,
--                // use ANGLE on Vulkan so GLES 3.1 and compute shaders are
--                // supported with hardware acceleration.
--                dinfo("API level %d requires GLES 3.1, using ANGLE on Vulkan for GLES.",
--                      api_level);
--                gles_mode_selected = "angle";
--            } else {
--                dinfo("API level %d requires GLES 3.1, forcing software rendering for GLES.",
--                      api_level);
--                gles_mode_selected = "swangle";
--            }
-+            dinfo("API level %d requires GLES 3.1, using ANGLE on Metal for GLES.",
-+                  api_level);
-+            gles_mode_selected = "angle";
- #endif
-         } else {
-             gles_mode_selected = "host";
-@@ -1362,7 +1350,7 @@
-     if (use_swangle) {
-         system->envSet("ANGLE_DEFAULT_PLATFORM", "swiftshader");
-     } else if (use_angle) {
--        system->envSet("ANGLE_DEFAULT_PLATFORM", "vulkan");
-+        system->envSet("ANGLE_DEFAULT_PLATFORM", "metal");
-     }
-
-     if (!strcmp(config->gles_backend, "swiftshader") ||
 --- a/android/third_party/CMakeLists.txt
 +++ b/android/third_party/CMakeLists.txt
 @@ -167,12 +167,10 @@
