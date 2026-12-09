@@ -76,6 +76,8 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
         inputs["core"] = sources["core"]
         if macos:
             inputs["macos"] = sources["macos"]
+        if host == "aarch64-macos":
+            inputs["macos_lld"] = sources["macos_lld"]
         platform_recipe = (
             "darwin-system-deps.cmake" if macos else "linux-system-deps.cmake"
         )

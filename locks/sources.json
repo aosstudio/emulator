@@ -2947,6 +2947,23 @@
       "license": "Apache-2.0"
     }
   },
+  "macos_lld": {
+    "lld": {
+      "url": "https://static.rust-lang.org/dist/2026-11-12/rustc-1.100.0-aarch64-apple-darwin.tar.xz",
+      "archive": "rustc-1.100.0-aarch64-apple-darwin.tar.xz",
+      "sha256": "3fcd7f1709f62dda58bf4db2dcfd630a451e750aadaaa551a21cc4a627a37b4c",
+      "license": "Apache-2.0 WITH LLVM-exception and upstream notices",
+      "directory": "lld",
+      "tree_root": "rustc-1.100.0-aarch64-apple-darwin/rustc",
+      "members": [
+        "rustc-1.100.0-aarch64-apple-darwin/rustc/lib/libLLVM.dylib",
+        "rustc-1.100.0-aarch64-apple-darwin/rustc/lib/rustlib/aarch64-apple-darwin/bin/rust-lld",
+        "rustc-1.100.0-aarch64-apple-darwin/rustc/lib/rustlib/aarch64-apple-darwin/bin/gcc-ld/ld64.lld",
+        "rustc-1.100.0-aarch64-apple-darwin/rustc/share/doc/rust/COPYRIGHT.html",
+        "rustc-1.100.0-aarch64-apple-darwin/rustc/share/doc/rust/licenses"
+      ]
+    }
+  },
   "macos": {
     "libvpx": {
       "url": "https://codeload.github.com/webmproject/libvpx/tar.gz/1024874c5919305883187e2953de8fcb4c3d7fa6",

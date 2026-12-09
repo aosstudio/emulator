@@ -7,6 +7,13 @@ if(PROJECT_NAME STREQUAL "Android-Emulator")
   set(CMAKE_SYSTEM_PROCESSOR "$ENV{EMU_MAC_ARCH}")
   set(ANDROID_HOST_TAG "${ANDROID_TARGET_TAG}")
   add_compile_definitions(_DARWIN_C_SOURCE=1)
+  if(CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
+    # Omit archive debug-map paths before the linker computes the build UUID.
+    add_link_options(LINKER:-S)
+    # Apple's linker can reorder imported stubs in emulator-check between links.
+    cmake_language(DEFER CALL target_link_options emulator-check PRIVATE
+        "--ld-path=$ENV{EMU_WORK}/lld/lib/rustlib/aarch64-apple-darwin/bin/gcc-ld/ld64.lld")
+  endif()
   set(ANDROID_ASM_TYPE macho64)
   set(ANDROID_SYSROOT "${CMAKE_OSX_SYSROOT}")
   set(CMAKE_INSTALL_NAME_DIR "@rpath")

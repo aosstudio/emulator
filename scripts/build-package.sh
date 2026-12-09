@@ -45,6 +45,9 @@ for change in optional-bundled-demo-assets guard-tcmalloc-packaging linux-util-l
 done
 if [[ $EMU_HOST == *-macos ]]; then
     "$python" scripts/inputs.py macos "$src"
+    if [[ $EMU_HOST == aarch64-macos ]]; then
+        "$python" scripts/inputs.py macos_lld "$work"
+    fi
     patch -t -p1 -d "$qemu" < patches/qemu-macos-system-libraries.patch
     patch -t -p1 -d "$src/hardware/google/gfxstream" < patches/gfxstream-astc-target-isa.patch
 else
