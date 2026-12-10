@@ -5,7 +5,10 @@ BUILD_COMMON_PYTHON := $(abspath build-common/python)
 export PYTHONPATH := $(BUILD_COMMON_PYTHON)$(if $(PYTHONPATH),:$(PYTHONPATH))
 export PYTHONDONTWRITEBYTECODE := 1
 
-graphics_components := graphics-angle graphics-swiftshader-gles graphics-swiftshader-vulkan graphics-vulkan graphics-mesa
+graphics_components := graphics-angle graphics-swiftshader-gles graphics-swiftshader-vulkan graphics-vulkan
+ifneq ($(shell uname -s),Darwin)
+graphics_components += graphics-mesa
+endif
 
 .PHONY: check build qt netsim graphics $(graphics_components) firmware package verify package-name
 

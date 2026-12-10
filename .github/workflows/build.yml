@@ -23,13 +23,29 @@ on:
         description: Linux ARM64 with musl
         type: boolean
         default: false
+      aarch64-macos:
+        description: macOS ARM64
+        type: boolean
+        default: false
+      x86_64-macos:
+        description: macOS x86-64
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: emulator-build-${{ github.ref }}
+  cancel-in-progress: false
+
 defaults:
   run:
     shell: bash
+
+env:
+  PYTHONPATH: build-common/python
+  PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
   plan:
@@ -64,6 +80,14 @@ jobs:
             "aarch64-linux-musl": {
               "runner": "ubuntu-26.04-arm",
               "image": "docker.io/library/alpine:3.24.4@sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29"
+            },
+            "aarch64-macos": {
+              "runner": "xcode-27",
+              "image": ""
+            },
+            "x86_64-macos": {
+              "runner": "xcode-27",
+              "image": ""
             }
           }
           JSON
@@ -74,27 +98,55 @@ jobs:
     needs: plan
     runs-on: ubuntu-26.04
     permissions:
-      contents: read
+      contents: write
       packages: write
-    container: docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+    outputs:
+      release: ${{ steps.draft.outputs.release }}
+    env:
+      EMU_HOST: x86_64-linux-gnu
+      HOST_IMAGE: docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
     steps:
-      - name: Install checkout tools
-        run: |
-          apt-get update
-          apt-get install --yes --no-install-recommends ca-certificates git
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           submodules: true
 
+      - name: Open the branch draft cache
+        id: draft
+        if: github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/build_cache.py open
+
+      - name: Restore guest firmware
+        id: cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_RELEASE: ${{ steps.draft.outputs.release }}
+        run: python3 scripts/build_cache.py restore firmware
+
       - uses: ./build-common/actions/setup-oras
+        id: oras
+        if: steps.cache.outputs.hit == 'false'
         continue-on-error: true
 
       - name: Build shared guest firmware
+        if: steps.cache.outputs.hit == 'false'
+        env:
+          ORAS_SETUP_OUTCOME: ${{ steps.oras.outcome }}
         run: |
-          bash ci/host-deps.sh firmware
-          make firmware JOBS="$(nproc)"
+          bash ci/run-build-container.sh "$HOST_IMAGE" sh -ec '
+            sh ci/host-deps.sh firmware
+            make firmware JOBS="$(nproc)"
+          '
+
+      - name: Save guest firmware to the draft cache
+        if: steps.cache.outputs.hit == 'false' && steps.draft.outputs.release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_RELEASE: ${{ steps.draft.outputs.release }}
+          CACHE_ASSET: ${{ steps.cache.outputs.name }}
+        run: python3 scripts/build_cache.py store firmware
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -107,7 +159,7 @@ jobs:
     name: ${{ matrix.host }}
     needs: [plan, firmware]
     permissions:
-      contents: read
+      contents: write
       packages: write
     strategy:
       fail-fast: false
@@ -118,6 +170,7 @@ jobs:
       host: ${{ matrix.host }}
       runner: ${{ matrix.runner }}
       image: ${{ matrix.image }}
+      cache-release: ${{ needs.firmware.outputs.release }}
 
   publish:
     needs: [plan, host]

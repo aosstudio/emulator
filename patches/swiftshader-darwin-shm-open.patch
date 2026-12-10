@@ -1,0 +1,18 @@
+Use Darwin's supported flags for SwiftShader shared-memory allocation.
+
+Darwin rejects O_NOFOLLOW in shm_open with EINVAL. Keep exclusive creation
+of the new POSIX shared-memory object with O_CREAT and O_EXCL.
+https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/shm_open.2.html
+https://swiftshader.googlesource.com/SwiftShader/+/89fd1480b47e8c8668dfd3c24302c53b76ba4c88
+
+--- a/src/Vulkan/VkDeviceMemoryExternalMac.hpp
++++ b/src/Vulkan/VkDeviceMemoryExternalMac.hpp
+@@ -115,7 +115,7 @@
+ 				}
+ 				name[kPrefixSize + kRandomSize] = '\0';
+ 
+-				fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
++				fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+ 				if(fd >= 0)
+ 					break;
+ 

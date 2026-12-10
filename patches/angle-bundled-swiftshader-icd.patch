@@ -1,0 +1,41 @@
+Use the separately built SwiftShader ICD next to ANGLE for swangle.
+https://issuetracker.google.com/issues/42050004
+
+--- a/src/common/vulkan/BUILD.gn
++++ b/src/common/vulkan/BUILD.gn
+@@ -50,31 +50,14 @@
+       "vulkan_icd.h",
+     ]
+
+-    defines =
+-        [ "ANGLE_VK_MOCK_ICD_JSON=\"$angle_data_dir/VkICD_mock_icd.json\"" ]
++    defines = [
++      "ANGLE_VK_MOCK_ICD_JSON=\"$angle_data_dir/VkICD_mock_icd.json\"",
++      "ANGLE_VK_SWIFTSHADER_ICD_JSON=\"./vk_swiftshader_icd.json\"",
++    ]
+
+     # On Fuchsia use validation layer provided by the SDK.
+     if (!is_fuchsia) {
+       defines += [ "ANGLE_VK_LAYERS_DIR=\"$angle_data_dir\"" ]
+-    }
+-
+-    data_deps = []
+-
+-    if (angle_enable_swiftshader) {
+-      import("$swiftshader_dir/src/Vulkan/vulkan.gni")
+-      _sws_icd = "./$swiftshader_icd_file_name"
+-      if (is_win) {
+-        _sws_icd = ".\\\\$swiftshader_icd_file_name"
+-      } else if (is_fuchsia) {
+-        _sws_icd = "/pkg/$swiftshader_icd_file_name"
+-      }
+-
+-      defines += [ "ANGLE_VK_SWIFTSHADER_ICD_JSON=\"${_sws_icd}\"" ]
+-
+-      data_deps += [
+-        "$swiftshader_dir/src/Vulkan:icd_file",
+-        "$swiftshader_dir/src/Vulkan:swiftshader_libvulkan",
+-      ]
+     }
+
+     public_deps = [

@@ -36,7 +36,7 @@
     "overlay": true
   },
   "angle-buildtools": {
-    "url": "https://chromium.googlesource.com/chromium/src/buildtools/+archive/f78b4b9f33bd8ef9944d5ce643daff1c31880189.tar.gz",
+    "url": "https://chromium.googlesource.com/chromium/src/buildtools.git/+archive/f78b4b9f33bd8ef9944d5ce643daff1c31880189.tar.gz",
     "archive": "buildtools-f78b4b9f33bd8ef9944d5ce643daff1c31880189.tar.gz",
     "directory": "angle/buildtools",
     "license": "BSD-3-Clause and upstream notices",
@@ -134,6 +134,22 @@
     "tree_root": "Vulkan-Loader-db4c3177aa005ae75a01af39a30f28d0563df3f9",
     "sha256": "8f8ad39cd0688f8db186bbce2a55c19021b895769889f42fbd7d5a315cc7c217",
     "overlay": true
+  },
+  "angle-glslang": {
+    "url": "https://codeload.github.com/KhronosGroup/glslang/tar.gz/81cc10a498b25a90147cccd6e8939493c1e9e20e",
+    "archive": "angle-glslang-81cc10a498b25a90147cccd6e8939493c1e9e20e.tar.gz",
+    "directory": "angle/third_party/vulkan-deps/glslang/src",
+    "license": "BSD-3-Clause and upstream notices",
+    "tree_root": "glslang-81cc10a498b25a90147cccd6e8939493c1e9e20e",
+    "sha256": "e0a044cd7b7c8cfc98a819c8e958e361d50b73d5e71e3b29190219d184cf35aa"
+  },
+  "angle-SPIRV-Cross": {
+    "url": "https://codeload.github.com/KhronosGroup/SPIRV-Cross/tar.gz/53d94a982e1d654515b44db5391de37f85489204",
+    "archive": "angle-SPIRV-Cross-53d94a982e1d654515b44db5391de37f85489204.tar.gz",
+    "directory": "angle/third_party/vulkan-deps/spirv-cross/src",
+    "license": "Apache-2.0",
+    "tree_root": "SPIRV-Cross-53d94a982e1d654515b44db5391de37f85489204",
+    "sha256": "ce585a0f6fe14245bb799f67d66624e8122a520dc479a6da39778d94f36304b6"
   },
   "angle-SPIRV-Headers": {
     "url": "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/b42ba6d92faf6b4938e6f22ddd186dbdacc98d78",

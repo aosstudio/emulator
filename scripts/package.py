@@ -13,7 +13,7 @@ VERSION = "37.3.10"
 
 
 def package_name() -> str:
-    return f"aosstudio-emulator-{VERSION}-{host_triplet()}.zip"
+    return f"aosstudio-emulator-{VERSION}-{host_triplet(cross_compile=True)}.zip"
 
 
 def package(source: Path) -> Path:

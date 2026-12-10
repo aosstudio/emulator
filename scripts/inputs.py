@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
@@ -83,6 +84,43 @@ def fetch(destination: Path, entry: Input) -> None:
                 return ""
             raise
 
+    url = entry["url"]
+    if url.startswith("https://ghcr.io/v2/homebrew/core/"):
+        if destination.is_file() and checksum(destination) == expected:
+            return
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(
+            prefix=".download-", dir=destination.parent
+        ) as directory:
+            temporary = Path(directory) / destination.name
+            # GitHub's public Homebrew blobs accept the anonymous registry token.
+            subprocess.run(
+                [
+                    "curl",
+                    "--disable",
+                    "--fail",
+                    "--silent",
+                    "--show-error",
+                    "--location",
+                    "--proto",
+                    "=https",
+                    "--proto-redir",
+                    "=https",
+                    "--retry",
+                    "3",
+                    "--header",
+                    "Authorization: Bearer QQ==",
+                    "--output",
+                    temporary,
+                    url,
+                ],
+                check=True,
+            )
+            if checksum(temporary) != expected:
+                raise ValueError(f"SHA-256 mismatch for {url}")
+            temporary.replace(destination)
+        return
+
     for attempt in range(1, 4):
         try:
             fetch_verified(
@@ -109,7 +147,13 @@ def fetch_all(downloads: list[tuple[Path, Input]]) -> None:
 def native_netsim_bootstrap(
     records: dict[str, dict[str, Input]], host: str
 ) -> dict[str, Input]:
-    arch, libc = host.split("-linux-")
+    arch = host.split("-", maxsplit=1)[0]
+    macos = host.endswith("-macos")
+    target_triple = (
+        f"{arch}-apple-darwin"
+        if macos
+        else f"{arch}-unknown-linux-{host.rsplit('-', maxsplit=1)[1]}"
+    )
     bootstrap = records["netsim_bootstrap"]
     native = records["netsim_native"]
     channel = bootstrap["channel-rust-1.94.1.toml"]
@@ -117,11 +161,13 @@ def native_netsim_bootstrap(
     fetch(manifest, channel)
     with manifest.open("rb") as stream:
         packages = tomllib.load(stream)["pkg"]
-    result: dict[str, Input] = {
-        "bazel": native[host],
-        "go": native["go_arm64"] if arch == "aarch64" else bootstrap["go"],
-        "rust-channel": channel,
-    }
+    if macos:
+        go = native[f"go_darwin_{arch}"]
+    elif arch == "aarch64":
+        go = native["go_arm64"]
+    else:
+        go = bootstrap["go"]
+    result = {"bazel": native[host], "go": go, "rust-channel": channel}
     for part in (
         "rustc",
         "cargo",
@@ -130,7 +176,7 @@ def native_netsim_bootstrap(
         "clippy-preview",
         "llvm-tools-preview",
     ):
-        target = packages[part]["target"][f"{arch}-unknown-linux-{libc}"]
+        target = packages[part]["target"][target_triple]
         url = target["xz_url"]
         filename = url.rsplit("/", 1)[-1]
         result[part] = {
@@ -173,13 +219,17 @@ def stage(component: str, destination: Path) -> None:
                 for name, entry in inputs.items()
                 if Path(entry["directory"]).parts[0] in source_roots
             }
+            if component == "graphics-angle" and not host_triplet(
+                cross_compile=True
+            ).endswith("-macos"):
+                del inputs["angle-glslang"], inputs["angle-SPIRV-Cross"]
     else:
         records: dict[str, dict[str, Input]] = json.loads(
             (ROOT / "locks/sources.json").read_text(encoding="utf-8")
         )
         inputs = records[component]
         if component == "netsim_bootstrap":
-            host = host_triplet()
+            host = host_triplet(cross_compile=True)
             if host != "x86_64-linux-gnu":
                 inputs = native_netsim_bootstrap(records, host)
             verification = json.loads((ROOT / "locks/verification.json").read_text())
@@ -191,7 +241,10 @@ def stage(component: str, destination: Path) -> None:
                 "file": "jdk.tar.gz",
                 "license": "GPL-2.0-only WITH Classpath-exception-2.0 and upstream notices",
             }
-        if component == "netsim" and host_triplet() != "x86_64-linux-gnu":
+        if (
+            component == "netsim"
+            and host_triplet(cross_compile=True) != "x86_64-linux-gnu"
+        ):
             inputs = {
                 name: entry
                 for name, entry in inputs.items()

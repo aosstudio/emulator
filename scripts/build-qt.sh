@@ -10,13 +10,37 @@ overlay=${EMU_HOST_OVERLAY:-}
 host_lib=$EMU_HOST_LIB
 jobs=${JOBS:-$(nproc)}
 "${PYTHON:-python3}" scripts/inputs.py qt "$sources"
+if [[ $EMU_HOST == *-macos ]]; then
+    for change in qt-libpng-macos-fp-header qt-macos-no-agl; do
+        patch -t -p1 -d "$sources/qtbase" < "patches/$change.patch"
+    done
+fi
 common=(
-    -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$install"
-    -DCMAKE_C_COMPILER=/usr/bin/clang-21 -DCMAKE_CXX_COMPILER=/usr/bin/clang++-21
+    -GNinja -DCMAKE_BUILD_TYPE=Release
+    "-DCMAKE_C_COMPILER=$CC" "-DCMAKE_CXX_COMPILER=$CXX"
     -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
     -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF
     -DCMAKE_FIND_PACKAGE_TARGETS_GLOBAL=ON
 )
+base_options=(-DFEATURE_xcb=ON)
+platform_plugin=libqxcbAndroidEmu.so
+install_prefix=$install
+destdir=
+if [[ $EMU_HOST == *-macos ]]; then
+    # Stage a fixed install prefix so it can be recorded in Qt's build metadata.
+    install_prefix=/qt
+    destdir=$work/stage
+    export LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-reproducible,-S"
+    common+=("-DCMAKE_OSX_ARCHITECTURES=$EMU_MAC_ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)
+    # Use the installed relative RPATH at link time so it also determines the UUID.
+    base_options=(-DFEATURE_xcb=OFF -DFEATURE_framework=OFF -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON)
+    platform_plugin=libqcocoaAndroidEmu.dylib
+else
+    # Qt prefers static Zstd. Keep its symbols private to Qt so the Mesa
+    # drivers resolve their own Zstd symbols when they share the process.
+    export LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,--exclude-libs,libzstd.a"
+fi
+common+=("-DCMAKE_INSTALL_PREFIX=$install_prefix")
 prefix=$install
 if [[ -n "$overlay" ]]; then
     prefix="$install;$overlay/usr"
@@ -25,12 +49,12 @@ fi
 # Keep Qt's event dispatch independent of the GUI process's QEMU GLib loop.
 cmake -S "$sources/qtbase" -B "$work/qtbase" "${common[@]}" \
     -DCMAKE_PREFIX_PATH="$prefix" -DQT_LIBINFIX=AndroidEmu \
-    -DFEATURE_xcb=ON -DFEATURE_glib=OFF
+    "${base_options[@]}" -DFEATURE_glib=OFF
 cmake --build "$work/qtbase" --parallel "$jobs"
-cmake --install "$work/qtbase" --strip
+DESTDIR="$destdir" cmake --install "$work/qtbase" --strip
 for module in qtsvg qtimageformats; do
     options=()
-    if [[ "$module" = qtimageformats ]]; then
+    if [[ "$module" = qtimageformats && $EMU_HOST != *-macos ]]; then
         options+=(-DINPUT_tiff=system -DINPUT_webp=system)
         if [[ -n "$overlay" ]]; then
             options+=(-DCMAKE_DISABLE_FIND_PACKAGE_WebP=ON)
@@ -38,15 +62,24 @@ for module in qtsvg qtimageformats; do
     fi
     # Use the installed relative RPATH when linking to the staged QtBase.
     cmake -S "$sources/$module" -B "$work/$module" "${common[@]}" \
-        -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON "${options[@]}"
+        -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON ${options[@]+"${options[@]}"}
     cmake --build "$work/$module" --parallel "$jobs"
-    cmake --install "$work/$module" --strip
+    DESTDIR="$destdir" cmake --install "$work/$module" --strip
 done
+if [[ $EMU_HOST == *-macos ]]; then
+    sed -i '' "s|^prefix=/qt\$|prefix=\${pcfiledir}/../..|" "$install"/lib/pkgconfig/*.pc
+    # These installed files describe QtBase sources that live outside the archive.
+    sed -i '' "s|$sources/qtbase|/usr/src/aosstudio-emulator/source/qt/qtbase|g" \
+        "$install/lib/cmake/Qt6BuildInternals/QtBuildInternalsExtra.cmake" \
+        "$install"/mkspecs/modules/qt_ext_*.pri
+    sed -i '' 's|^original_cmake_path=.*|original_cmake_path=cmake|' \
+        "$install/bin/qt-cmake" "$install/libexec/qt-cmake-private"
+fi
 for tool in moc uic rcc; do
     "$install/libexec/$tool" --version
 done
 test -f "$install/include/QtGui/6.5.3/QtGui/private/qkeymapper_p.h"
-test -f "$install/plugins/platforms/libqxcbAndroidEmu.so"
+test -f "$install/plugins/platforms/$platform_plugin"
 mkdir -p "$install/licenses"
 for module in qtbase qtsvg qtimageformats; do
     cp -a "$sources/$module/LICENSES" "$install/licenses/$module"

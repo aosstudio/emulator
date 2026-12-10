@@ -1,0 +1,39 @@
+Backport SwiftShader support for the Apple Silicon target triple.
+
+https://swiftshader.googlesource.com/SwiftShader.git/+/5c7b568c6d20c47660bf89629d74a8d7b93a8e35
+
+diff --git a/third_party/llvm-7.0/configs/darwin/include/llvm/Config/config.h b/third_party/llvm-7.0/configs/darwin/include/llvm/Config/config.h
+index 28c9098..26eb8f9 100644
+--- a/third_party/llvm-7.0/configs/darwin/include/llvm/Config/config.h
++++ b/third_party/llvm-7.0/configs/darwin/include/llvm/Config/config.h
+@@ -293,6 +293,8 @@
+ /* Doesn't use `cmakedefine` because it is allowed to be empty. */
+ #if defined(__x86_64__)
+ #define LLVM_DEFAULT_TARGET_TRIPLE "x86_64-apple-darwin"
++#elif defined(__aarch64__)
++#define LLVM_DEFAULT_TARGET_TRIPLE "arm64-apple-darwin"
+ #else
+ #error "unknown architecture"
+ #endif
+diff --git a/third_party/llvm-7.0/configs/darwin/include/llvm/Config/llvm-config.h b/third_party/llvm-7.0/configs/darwin/include/llvm/Config/llvm-config.h
+index 54d348b..e01e467 100644
+--- a/third_party/llvm-7.0/configs/darwin/include/llvm/Config/llvm-config.h
++++ b/third_party/llvm-7.0/configs/darwin/include/llvm/Config/llvm-config.h
+@@ -23,6 +23,8 @@
+ /* Target triple LLVM will generate code for by default */
+ #if defined(__x86_64__)
+ #define LLVM_DEFAULT_TARGET_TRIPLE "x86_64-apple-darwin"
++#elif defined(__aarch64__)
++#define LLVM_DEFAULT_TARGET_TRIPLE "arm64-apple-darwin"
+ #else
+ #error "unknown architecture"
+ #endif
+@@ -36,6 +38,8 @@
+ /* Host triple LLVM will be executed on */
+ #if defined(__x86_64__)
+ #define LLVM_HOST_TRIPLE "x86_64-apple-darwin"
++#elif defined(__aarch64__)
++#define LLVM_HOST_TRIPLE "arm64-apple-darwin"
+ #else
+ #error "unknown architecture"
+ #endif

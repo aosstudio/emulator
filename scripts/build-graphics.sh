@@ -8,22 +8,33 @@ src="$work/source"
 prefix="$work/vulkan"
 stage="$work/stage/graphics"
 common="$stage/common"
-vulkan="$common/vulkan/linux-$EMU_ARCH"
-angle="$common/ANGLE/linux-$EMU_ARCH/lib"
-gles="$common/swiftshader/linux-$EMU_ARCH/lib"
+vulkan="$common/vulkan/$EMU_HOST_TAG"
+angle="$common/ANGLE/$EMU_HOST_TAG/lib"
+gles="$common/swiftshader/$EMU_HOST_TAG/lib"
 jobs=${JOBS:-$(nproc)}
 python=${PYTHON:-python3}
 component=${1:?Supply a graphics target}
-export CC=/usr/bin/clang-21 CXX=/usr/bin/clang++-21
 cmake_options=(
     -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.10
     -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_PREFIX_PATH="$prefix"
     -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
     -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DUPDATE_DEPS=OFF -DBUILD_TESTS=OFF
 )
+library_suffix=so
+icd_directory=Linux
+install_library=(install -s -m 755)
+if [[ $EMU_HOST == *-macos ]]; then
+    library_suffix=dylib
+    icd_directory=Darwin
+    install_library=(install -m 755)
+    cmake_options+=("-DCMAKE_OSX_ARCHITECTURES=$EMU_MAC_ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)
+    if [[ $(uname -m) != "$EMU_MAC_ARCH" ]]; then
+        cmake_options+=(-DCMAKE_SYSTEM_NAME=Darwin "-DCMAKE_SYSTEM_PROCESSOR=$EMU_MAC_ARCH")
+    fi
+fi
 
 apply_one() {
-    patch --batch -p1 -d "$src/$1" < "$root/patches/$2.patch"
+    patch -t -p1 -d "$src/$1" < "$root/patches/$2.patch"
 }
 
 use_musl_llvm() {
@@ -42,7 +53,7 @@ build_prefix() {
 
 case "$component" in
     graphics-swiftshader-gles | graphics-swiftshader-vulkan)
-        if ! printf '#include <xcb/shm.h>\n' | "$CXX" -x c++ -fsyntax-only -; then
+        if [[ $EMU_HOST != *-macos ]] && ! printf '#include <xcb/shm.h>\n' | "$CXX" -x c++ -fsyntax-only -; then
             printf 'SwiftShader requires the libxcb-shm0-dev package.\n' >&2
             exit 1
         fi
@@ -58,22 +69,26 @@ case "$component" in
         fi
         ;;
     graphics-angle)
-        if [[ -n "${EMU_HOST_OVERLAY:-}" ]]; then
-            export CPATH="$EMU_HOST_OVERLAY$EMU_HOST_INCLUDE${CPATH:+:$CPATH}"
-            export LIBRARY_PATH="$EMU_HOST_OVERLAY$EMU_HOST_LIB${LIBRARY_PATH:+:$LIBRARY_PATH}"
-        fi
-        if ! pkg-config --print-errors --exists glib-2.0 gmodule-2.0 gobject-2.0 gthread-2.0; then
-            printf 'ANGLE requires the libglib2.0-dev package.\n' >&2
-            exit 1
-        fi
-        if ! printf '#include <GL/glx.h>\n' | "$CXX" -x c++ -fsyntax-only -; then
-            printf 'ANGLE requires the libgl-dev package and its libglx-dev dependency.\n' >&2
-            exit 1
-        fi
-        if ! printf 'int main() { return 0; }\n' | "$CXX" -x c++ - \
-            -latomic -ldl -lpthread -lrt -lX11 -lXi -lXext -lpci -lxcb -o "$work/angle-link-check"; then
-            printf 'ANGLE requires linkable X11, XInput, Xext, PCI and XCB development libraries.\n' >&2
-            exit 1
+        if [[ $EMU_HOST == *-macos ]]; then
+            xcrun --sdk macosx metal --version >/dev/null
+        else
+            if [[ -n "${EMU_HOST_OVERLAY:-}" ]]; then
+                export CPATH="$EMU_HOST_OVERLAY$EMU_HOST_INCLUDE${CPATH:+:$CPATH}"
+                export LIBRARY_PATH="$EMU_HOST_OVERLAY$EMU_HOST_LIB${LIBRARY_PATH:+:$LIBRARY_PATH}"
+            fi
+            if ! pkg-config --print-errors --exists glib-2.0 gmodule-2.0 gobject-2.0 gthread-2.0; then
+                printf 'ANGLE requires the libglib2.0-dev package.\n' >&2
+                exit 1
+            fi
+            if ! printf '#include <GL/glx.h>\n' | "$CXX" -x c++ -fsyntax-only -; then
+                printf 'ANGLE requires the libgl-dev package and its libglx-dev dependency.\n' >&2
+                exit 1
+            fi
+            if ! printf 'int main() { return 0; }\n' | "$CXX" -x c++ - \
+                -latomic -ldl -lpthread -lrt -lX11 -lXi -lXext -lpci -lxcb -o "$work/angle-link-check"; then
+                printf 'ANGLE requires linkable X11, XInput, Xext, PCI and XCB development libraries.\n' >&2
+                exit 1
+            fi
         fi
         ;;
     graphics-vulkan) ;;
@@ -86,14 +101,22 @@ mkdir -p "$CCACHE_DIR"
 
 case "$component" in
     graphics-swiftshader-gles)
-        if [[ $EMU_HOST == *-musl ]]; then
+        if [[ $EMU_HOST == aarch64-macos ]]; then
+            apply_one swiftshader-gles swiftshader-gles-darwin-arm64
+        elif [[ $EMU_HOST == *-musl ]]; then
             use_musl_llvm swiftshader-gles/third_party/llvm-7.0
         fi
         mkdir -p "$gles"
         cmake -S "$src/swiftshader-gles" -B "$work/swiftshader-gles" "${cmake_options[@]}" \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5
         cmake --build "$work/swiftshader-gles" --parallel "$jobs" --target libEGL libGLESv2 libGLES_CM
-        install -s -m 755 "$work/swiftshader-gles"/lib{EGL,GLESv2,GLES_CM}.so "$gles/"
+        "${install_library[@]}" "$work/swiftshader-gles"/lib{EGL,GLESv2,GLES_CM}."$library_suffix" "$gles/"
+        if [[ $EMU_HOST == *-macos ]]; then
+            mkdir -p "$angle"
+            for library in EGL GLESv2; do
+                install -m 755 "$gles/lib$library.dylib" "$angle/libswiftshader_lib$library.dylib"
+            done
+        fi
         ;;
     graphics-swiftshader-vulkan)
         if [[ $EMU_HOST == *-musl ]]; then
@@ -102,21 +125,33 @@ case "$component" in
         mkdir -p "$vulkan/icds" "$angle"
         apply_one swiftshader-vulkan swiftshader-llvm-signals-cstdint
         apply_one swiftshader-vulkan swiftshader-lru-cache-cstdint
+        build_type=RelWithDebInfo
+        if [[ $EMU_HOST == *-macos ]]; then
+            apply_one swiftshader-vulkan swiftshader-darwin-shm-open
+            # Keep the intermediate LLVM archive small on macOS.
+            build_type=Release
+            export LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-reproducible"
+        fi
         cmake -S "$src/swiftshader-vulkan" -B "$work/swiftshader-vulkan" "${cmake_options[@]}" \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            "-DCMAKE_BUILD_TYPE=$build_type" \
             -DCMAKE_CXX_FLAGS="${CXXFLAGS:-} -Wno-deprecated-declarations" \
             -DSWIFTSHADER_BUILD_TESTS=OFF -DSWIFTSHADER_WARNINGS_AS_ERRORS=OFF -DSPIRV_WERROR=OFF
         cmake --build "$work/swiftshader-vulkan" --parallel "$jobs" --target vk_swiftshader
-        install -s -m 755 "$work/swiftshader-vulkan/libvk_swiftshader.so" "$vulkan/icds/"
-        install -m 644 "$work/swiftshader-vulkan/Linux/vk_swiftshader_icd.json" "$vulkan/icds/"
-        cp "$vulkan/icds"/{libvk_swiftshader.so,vk_swiftshader_icd.json} "$angle/"
+        "${install_library[@]}" "$work/swiftshader-vulkan/libvk_swiftshader.$library_suffix" "$vulkan/icds/"
+        if [[ $EMU_HOST == *-macos ]]; then
+            jq --arg library "./libvk_swiftshader.$library_suffix" '.ICD.library_path = $library' \
+                "$work/swiftshader-vulkan/$icd_directory/vk_swiftshader_icd.json" > "$vulkan/icds/vk_swiftshader_icd.json"
+        else
+            install -m 644 "$work/swiftshader-vulkan/$icd_directory/vk_swiftshader_icd.json" "$vulkan/icds/"
+        fi
+        cp "$vulkan/icds/libvk_swiftshader.$library_suffix" "$vulkan/icds/vk_swiftshader_icd.json" "$angle/"
         ;;
     graphics-vulkan)
         mkdir -p "$vulkan/layers" "$angle"
         build_prefix loader-headers
         build_prefix loader -DVULKAN_HEADERS_INSTALL_DIR="$prefix" -DSYSCONFDIR=/etc
-        install -m 755 "$prefix/lib/libvulkan.so" "$vulkan/libvulkan.so"
-        install -m 755 "$prefix/lib/libvulkan.so" "$angle/libvulkan.so"
+        install -m 755 "$prefix/lib/libvulkan.$library_suffix" "$vulkan/libvulkan.$library_suffix"
+        install -m 755 "$prefix/lib/libvulkan.$library_suffix" "$angle/libvulkan.$library_suffix"
 
         build_prefix SPIRV-Headers
         build_prefix Vulkan-Headers
@@ -125,6 +160,9 @@ case "$component" in
         build_prefix glslang -DBUILD_EXTERNAL=ON -DENABLE_OPT=ON -DGLSLANG_TESTS=OFF \
             -DSPIRV-Headers_SOURCE_DIR="$src/SPIRV-Headers" -DSPIRV_SKIP_TESTS=ON
         install -m 755 "$prefix/bin/glslangValidator" "$vulkan/"
+        if [[ $EMU_HOST == aarch64-macos ]]; then
+            bash scripts/build-macos-vulkan-drivers.sh "$work/macos-vulkan" "$vulkan" "$stage/licenses"
+        fi
         build_prefix Vulkan-Utility-Libraries
         build_prefix jsoncpp -DBUILD_SHARED_LIBS=OFF -DJSONCPP_WITH_TESTS=OFF
         apply_one robin-hood-hashing robin-hood-include-cstdint
@@ -134,7 +172,7 @@ case "$component" in
         build_prefix VulkanTools -DBUILD_APIDUMP=ON -DBUILD_MONITOR=ON -DBUILD_SCREENSHOT=ON \
             -DBUILD_VIA=OFF -DBUILD_LAYERMGR=OFF -DBUILD_WERROR=OFF
         build_prefix Vulkan-ValidationLayers -DBUILD_WERROR=OFF
-        for library in "$prefix"/lib/libVkLayer*.so; do
+        for library in "$prefix"/lib/libVkLayer*."$library_suffix"; do
             install -m 755 "$library" "$vulkan/layers/"
         done
         while IFS= read -r -d '' manifest; do
@@ -143,10 +181,20 @@ case "$component" in
         ;;
     graphics-angle)
         apply_one gn gn-native-libc
+        apply_one angle angle-bundled-swiftshader-icd
         apply_one angle angle-shader-vars-stdint
         apply_one angle/third_party/abseil-cpp angle-abseil-str-format-stdint
         apply_one angle/third_party/vulkan_memory_allocator angle-vma-include-cstdio
-        "$python" "$src/gn/build/gen.py" --no-last-commit-position --out-path="$work/gn"
+        if [[ $EMU_HOST == *-macos ]]; then
+            apply_one angle/third_party/zlib angle-zlib-macos-fdopen
+        fi
+        (
+            # GN runs on the build host. ANGLE selects its target CPU below.
+            if [[ $EMU_HOST == *-macos ]]; then
+                unset CFLAGS CXXFLAGS LDFLAGS
+            fi
+            "$python" "$src/gn/build/gen.py" --no-last-commit-position --out-path="$work/gn"
+        )
         # Pin the version header because the source archive contains no Git metadata.
         cat > "$work/gn/last_commit_position.h" <<'GN_VERSION'
 #pragma once
@@ -162,7 +210,13 @@ GN_VERSION
         if [[ $EMU_ARCH == aarch64 ]]; then
             gn_arch=arm64
         fi
-        if [[ $EMU_HOST == *-musl ]]; then
+        if [[ $EMU_HOST == *-macos ]]; then
+            # Chromium's Darwin linker helper invokes python through env.
+            mkdir -p "$work/bin"
+            ln -s "$(command -v "$python")" "$work/bin/python"
+            export PATH="$work/bin:$PATH"
+            clang_root=$(dirname "$(dirname "$(xcrun --find clang)")")
+        elif [[ $EMU_HOST == *-musl ]]; then
             clang_root=/usr/lib/llvm21
             if [[ $EMU_ARCH == aarch64 ]]; then
                 clang_target=$("$CC" -dumpmachine)
@@ -187,9 +241,23 @@ treat_warnings_as_errors = false
 use_lld = false
 use_gold = false
 ARGS
-        "$work/gn/gn" gen "$work/angle" --root="$src/angle"
-        ninja -C "$work/angle" -j "$jobs" libEGL.so libGLESv2.so libshadertranslator.so
-        install -D -s -m 755 -t "$angle" "$work/angle"/lib{EGL,GLESv2,shadertranslator}.so
+        if [[ $EMU_HOST == *-macos ]]; then
+            cat >> "$work/angle/args.gn" <<ARGS
+target_os = "mac"
+symbol_level = 0
+mac_deployment_target = "12.0"
+mac_sdk_path = "$(xcrun --sdk macosx --show-sdk-path)"
+use_system_xcode = true
+angle_enable_metal = true
+ARGS
+        fi
+        "$work/gn/gn" gen "$work/angle" --root="$src/angle" --script-executable="$(command -v "$python")"
+        libraries=(libEGL."$library_suffix" libGLESv2."$library_suffix" libshadertranslator."$library_suffix")
+        ninja -C "$work/angle" -j "$jobs" "${libraries[@]}"
+        mkdir -p "$angle"
+        for library in "${libraries[@]}"; do
+            "${install_library[@]}" "$work/angle/$library" "$angle/"
+        done
         ;;
     graphics-mesa)
         mkdir -p "$work/bin"
