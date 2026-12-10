@@ -49,6 +49,7 @@ if [[ $EMU_HOST == *-macos ]]; then
         "$python" scripts/inputs.py macos_lld "$work"
     fi
     patch -t -p1 -d "$qemu" < patches/qemu-macos-system-libraries.patch
+    patch -t -p1 -d "$qemu" < patches/qemu-macos-dock-icon.patch
     patch -t -p1 -d "$src/hardware/google/gfxstream" < patches/gfxstream-astc-target-isa.patch
 else
     patch -t -p1 -d "$qemu" < patches/system-shared-libxml2.patch
