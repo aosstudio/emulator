@@ -44,7 +44,9 @@ install_icd "$build/moltenvk/Build/Products/Release/libMoltenVK.dylib" \
 
 cmake_options=(-GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
     -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DCMAKE_POLICY_VERSION_MINIMUM=3.10)
+# Keep Lavapipe's embedded LLVM target independent of the build host's Darwin release.
 cmake -S "$src/llvm-project/llvm" -B "$build/llvm" "${cmake_options[@]}" \
+    -DLLVM_HOST_TRIPLE=arm64-apple-darwin \
     -DLLVM_TARGETS_TO_BUILD=AArch64 -DLLVM_BUILD_LLVM_DYLIB=OFF \
     -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
     -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_LIBEDIT=OFF
