@@ -337,6 +337,19 @@ def check_host_binaries(emulator: Path, host: str) -> None:
             check=True,
         )
         return
+    qt = emulator / "lib64/qt"
+    for relative in (
+        "lib/libQt6WaylandClientAndroidEmu.so.6",
+        "lib/libQt6WaylandEglClientHwIntegrationAndroidEmu.so.6",
+        "plugins/platforms/libqwayland-genericAndroidEmu.so",
+        "plugins/platforms/libqwayland-eglAndroidEmu.so",
+        "plugins/platforms/libqxcbAndroidEmu.so",
+        "plugins/wayland-decoration-client/libbradientAndroidEmu.so",
+        "plugins/wayland-graphics-integration-client/libqt-plugin-wayland-eglAndroidEmu.so",
+        "plugins/wayland-shell-integration/libxdg-shellAndroidEmu.so",
+    ):
+        if not (qt / relative).is_file():
+            raise ValueError(f"Missing Qt window system library: {relative}")
     machine = {"x86_64": "Advanced Micro Devices X86-64", "aarch64": "AArch64"}[arch]
     loader = HOST_LOADERS[host]
     for path in sorted(emulator.rglob("*")):

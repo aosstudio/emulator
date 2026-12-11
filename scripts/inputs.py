@@ -212,7 +212,9 @@ def stage(component: str, destination: Path) -> None:
                     "robin-hood-hashing",
                     "valijson",
                 },
-                "graphics-mesa": {"mesa"},
+                "graphics-mesa": {"mesa", "llvm21"}
+                if host_triplet(cross_compile=True).endswith("-musl")
+                else {"mesa"},
             }[component]
             inputs = {
                 name: entry
@@ -228,6 +230,8 @@ def stage(component: str, destination: Path) -> None:
             (ROOT / "locks/sources.json").read_text(encoding="utf-8")
         )
         inputs = records[component]
+        if component == "qt" and host_triplet(cross_compile=True).endswith("-macos"):
+            del inputs["qtwayland"]
         if component == "netsim_bootstrap":
             host = host_triplet(cross_compile=True)
             if host != "x86_64-linux-gnu":

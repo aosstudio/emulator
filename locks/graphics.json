@@ -265,6 +265,14 @@
     "tree_root": "valijson-f7399c1a244982632671906d17f3ea77f3ccfc67",
     "sha256": "4208ba0314b6a7168aa79213e085e6534673d3f85c961ac341cdeaebe0e0700d"
   },
+  "llvm21-license": {
+    "url": "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-21.1.8/llvm/LICENSE.TXT",
+    "archive": "llvm-21.1.8-LICENSE.TXT",
+    "directory": "llvm21",
+    "file": "llvm21/LICENSE.TXT",
+    "license": "Apache-2.0 WITH LLVM-exception and upstream notices",
+    "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
+  },
   "mesa": {
     "url": "https://archive.mesa3d.org/mesa-26.0.8.tar.xz",
     "archive": "mesa-26.0.8.tar.xz",

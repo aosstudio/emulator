@@ -73,7 +73,10 @@ jobs:
 
       - uses: ./build-common/actions/setup-oras
         id: oras
-        if: steps.cache.outputs.hit == 'false' && matrix.component != 'qt' && matrix.component != 'graphics-vulkan'
+        if: >-
+          steps.cache.outputs.hit == 'false' &&
+          matrix.component != 'qt' &&
+          (matrix.component != 'graphics-vulkan' || inputs.host == 'aarch64-macos')
         continue-on-error: true
 
       - name: Build component

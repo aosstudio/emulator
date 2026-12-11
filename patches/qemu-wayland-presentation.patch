@@ -1,0 +1,443 @@
+Present guest GPU frames through Qt on native Wayland.
+https://issuetracker.google.com/issues/241959683
+
+--- a/android/android-emu/android/opengl/GpuFrameBridge.cpp
++++ b/android/android-emu/android/opengl/GpuFrameBridge.cpp
+@@ -47,10 +47,9 @@ struct Frame {
+     int width;
+     int height;
+     void* pixels;
+-    bool isValid;
+
+     Frame(int w, int h, const void* pixels)
+-        : width(w), height(h), pixels(NULL), isValid(true) {
++        : width(w), height(h), pixels(NULL) {
+         this->pixels = ::malloc(w * 4 * h);
+     }
+
+@@ -133,25 +132,34 @@ public:
+         postFrame(width, height, pixels, false);
+     }
+
+-    virtual void* getRecordFrame() override {
+-        if (mRecFrameUpdated.exchange(false)) {
+-            AutoLock lock(mRecLock);
+-            memcpy(mRecFrame->pixels, mRecTmpFrame->pixels,
+-                   mRecFrame->width * mRecFrame->height * 4);
+-            mRecFrame->isValid = true;
+-        }
+-        return mRecFrame && mRecFrame->isValid ? mRecFrame->pixels : nullptr;
++    void* getRecordFrame(int* width, int* height) override {
++        return readRecordFrame(width, height, false);
+     }
+
+-    virtual void* getRecordFrameAsync() override {
+-        if (mRecFrameUpdated.exchange(false)) {
+-            AutoLock lock(mRecLock);
++    void* getRecordFrameAsync(int* width, int* height) override {
++        return readRecordFrame(width, height, true);
++    }
++
++    void* readRecordFrame(int* width, int* height, bool async) {
++        AutoLock lock(mRecLock);
++        if (!mRecFrame || !mRecFrameUpdated.exchange(false)) {
++            return nullptr;
++        }
++        if (async) {
+             mReadPixelsFunc(mRecFrame->pixels,
+                             mRecFrame->width * mRecFrame->height * 4,
+                             mDisplayId);
+-            mRecFrame->isValid = true;
++        } else {
++            memcpy(mRecFrame->pixels, mRecTmpFrame->pixels,
++                   mRecFrame->width * mRecFrame->height * 4);
++        }
++        if (width) {
++            *width = mRecFrame->width;
++        }
++        if (height) {
++            *height = mRecFrame->height;
+         }
+-        return mRecFrame && mRecFrame->isValid ? mRecFrame->pixels : nullptr;
++        return mRecFrame->pixels;
+     }
+
+     virtual void invalidateRecordingBuffers() override {
+--- a/android/android-emu/android/opengl/GpuFrameBridge.h
++++ b/android/android-emu/android/opengl/GpuFrameBridge.h
+@@ -52,10 +52,12 @@ public:
+     // recording. Returns null if there is no frame available. Make sure to
+     // attach the postFrameRecording() as the callback or you will not get a
+     // valid frame.
+-    virtual void* getRecordFrame() = 0;
++    virtual void* getRecordFrame(int* width = nullptr,
++                                 int* height = nullptr) = 0;
+
+     // Async version of getRecordFrame.
+-    virtual void* getRecordFrameAsync() = 0;
++    virtual void* getRecordFrameAsync(int* width = nullptr,
++                                      int* height = nullptr) = 0;
+
+     // Invalidates the recording buffers. Once called, getRecordFrame() and it's
+     // async version will return null until new data has been posted.
+--- a/android/android-ui/modules/aemu-gl-bridge/include/android/gpu_frame.h
++++ b/android/android-ui/modules/aemu-gl-bridge/include/android/gpu_frame.h
+@@ -14,7 +14,9 @@
+
+ #pragma once
+
+-#include <stdint.h>                  // for uint32_t
++#include <stdbool.h>
++#include <stdint.h>  // for uint32_t
++
+ #include "aemu/base/export.h"
+ #include "android/utils/compiler.h"  // for ANDROID_BEGIN_HEADER, ANDROID_EN...
+
+@@ -24,12 +26,17 @@ ANDROID_BEGIN_HEADER
+ // will not work. Turning record mode on will initialize the gpu frame state for
+ // recording, and turning off will detach and deallocate resources that were
+ // being used, if any.
++#ifdef __cplusplus
+ AEMU_EXPORT void gpu_frame_set_record_mode(bool on, uint32_t displayId = 0);
++#else
++AEMU_EXPORT void gpu_frame_set_record_mode(bool on, uint32_t displayId);
++#endif
+
+ // Use in recording mode only. Make sure to turn on recording mode first with
+ // gpu_frame_set_record_mode() before using this. May return NULL if no data is
+ // available.
+-AEMU_EXPORT void* gpu_frame_get_record_frame(uint32_t displayId = 0);
++AEMU_EXPORT const void* gpu_frame_get_record_frame(uint32_t displayId,
++                                                   int* width, int* height);
+
+ typedef void (*FrameAvailableCallback)(void* opaque);
+
+--- a/android/android-ui/modules/aemu-gl-bridge/src/android/gpu_frame.cpp
++++ b/android/android-ui/modules/aemu-gl-bridge/src/android/gpu_frame.cpp
+@@ -177,12 +177,13 @@ void gpu_frame_set_record_mode(bool on, uint32_t displayId) {
+     }
+ }
+
+-void* gpu_frame_get_record_frame(uint32_t displayId) {
++const void* gpu_frame_get_record_frame(uint32_t displayId, int* width,
++                                       int* height) {
+     CHECK(sBridge[displayId]);
+     if (android_asyncReadbackSupported()) {
+-        return sBridge[displayId]->getRecordFrameAsync();
++        return sBridge[displayId]->getRecordFrameAsync(width, height);
+     } else {
+-        return sBridge[displayId]->getRecordFrame();
++        return sBridge[displayId]->getRecordFrame(width, height);
+     }
+ }
+
+--- a/android/android-ui/modules/aemu-gl-init/src/android/opengl/emugl_config.cpp
++++ b/android/android-ui/modules/aemu-gl-init/src/android/opengl/emugl_config.cpp
+@@ -1154,6 +1154,16 @@ bool emuglConfig_init(EmuglConfig* config,
+         }
+     }
+
++#if defined(__linux__)
++    // Native host GL needs an X11 display. ANGLE can render offscreen with
++    // the same Vulkan driver when Qt presents the guest frames.
++    if (gles_mode_selected == "host" &&
++        android::base::getEnvironmentVariable("ANDROID_GL_SOFTWARE_RENDERER") ==
++                "1") {
++        gles_mode_selected = "angle";
++    }
++#endif
++
+ #ifdef _WIN32
+     // swangle / llvmpipe are not supported on Windows
+     if (gles_mode_selected == "swangle" || gles_mode_selected == "llvmpipe") {
+--- a/android/android-ui/modules/aemu-ui-qt/src/android/skin/qt/winsys-qt.cpp
++++ b/android/android-ui/modules/aemu-ui-qt/src/android/skin/qt/winsys-qt.cpp
+@@ -33,6 +33,7 @@
+ #include <QMessageLogContext>
+ #include <QObject>
+ #include <QRect>
++#include <QScreen>
+ #include <QSemaphore>
+ #include <QSettings>
+ #include <QString>
+@@ -47,10 +48,8 @@
+
+ #include "aemu/base/Log.h"
+ #include "aemu/base/threads/Thread.h"
+-#include "android/cmdline-option.h"
+-#include "host-common/MultiDisplay.h"
+-#include "host-common/multi_display_agent.h"
+ #include "android/avd/info.h"
++#include "android/cmdline-option.h"
+ #include "android/console.h"
+ #include "android/location/MapsKey.h"
+ #include "android/qt/qt_path.h"
+@@ -67,6 +66,8 @@
+ #include "android/skin/rect.h"
+ #include "android/skin/winsys.h"
+ #include "android/ui-emu-agent.h"
++#include "host-common/MultiDisplay.h"
++#include "host-common/multi_display_agent.h"
+
+ class QAction;
+ class QCoreApplication;
+@@ -233,8 +234,13 @@ extern void skin_winsys_enter_main_loop(bool no_window) {
+         // finished signal will not be emitted from QProcess.
+         enableSigChild();
+         GlobalState* g = globalState();
+-        g->app->installNativeEventFilter(
+-                NativeEventFilterFactory::getEventFilter());
++#ifdef Q_OS_LINUX
++        if (QGuiApplication::platformName() == QStringLiteral("xcb"))
++#endif
++        {
++            g->app->installNativeEventFilter(
++                    NativeEventFilterFactory::getEventFilter());
++        }
+
+         g->app->exec();
+         D("Finished QT main loop\n");
+@@ -282,6 +288,16 @@ extern void skin_winsys_get_monitor_rect(SkinRect* rect) {
+     }
+     D("skin_winsys_get_monitor_rect: macOS: done\n");
+ #else  // Linux
++    if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
++        if (const auto* screen = QGuiApplication::primaryScreen()) {
++            const QRect geometry = screen->geometry();
++            rect->pos.x = geometry.x();
++            rect->pos.y = geometry.y();
++            rect->size.w = geometry.width();
++            rect->size.h = geometry.height();
++        }
++        return;
++    }
+     D("skin_winsys_get_monitor_rect: Linux: XOpenDisplay(NULL)\n");
+     if (!s_display) {
+         s_display = XOpenDisplay(NULL);
+@@ -849,6 +865,14 @@ extern void skin_winsys_start(bool no_window) {
+         EmulatorNoQtNoWindow::create();
+     } else {
+         g->app = new QApplication(g->argc, g->argv);
++#ifdef Q_OS_LINUX
++        if (QGuiApplication::platformName().startsWith(
++                    QStringLiteral("wayland"))) {
++            // Present guest frames through Qt instead of an X11 child window.
++            qputenv("ANDROID_GL_SOFTWARE_RENDERER", "1");
++            getConsoleAgents()->settings->set_keycode_forwarding(false);
++        }
++#endif
+         g->app->setAttribute(Qt::AA_UseHighDpiPixmaps);
+         // Enable compression of Pen/Tablet events
+         g->app->setAttribute(Qt::AA_CompressHighFrequencyEvents);
+--- a/android/android-ui/modules/aemu-ui-window/CMakeLists.txt
++++ b/android/android-ui/modules/aemu-ui-window/CMakeLists.txt
+@@ -31,8 +31,7 @@ target_include_directories(
+     src
+     # Fix this dependency once those libs have been sliced.
+     ${ANDROID_QEMU2_TOP_DIR}/android/android-emu
+-    # use ui::gl-bridge once the cycles have been broken.
+-    # ../aemu-gl-bridge/include
++    ../aemu-gl-bridge/include
+     # TODO(jansene): We actually have a hard dependency on qemu-glue as there
+     # are a lot of externs that are actually defined in qemu2-glue. this has to
+     # be sorted out,
+--- a/android/android-ui/modules/aemu-ui-window/src/android/emulator-window.c
++++ b/android/android-ui/modules/aemu-ui-window/src/android/emulator-window.c
+@@ -23,13 +23,14 @@
+ #include "android/avd/keys.h"
+ #include "android/avd/util.h"
+ #include "android/console.h"
+-#include "android/loadpng.h"
+ #include "android/emulation/control/cellular_agent.h"
+ #include "android/emulation/control/globals_agent.h"
+ #include "android/emulation/control/hw_control_agent.h"
+ #include "android/emulation/control/user_event_agent.h"
+ #include "android/emulation/resizable_display_config.h"
++#include "android/gpu_frame.h"
+ #include "android/hw-sensors.h"
++#include "android/loadpng.h"
+ #include "android/network/globals.h"
+ #include "android/skin/keycode.h"
+ #include "android/skin/trackball.h"
+@@ -62,6 +63,7 @@ const QAndroidUserEventAgent* user_event_agent;
+ // the frame post callback to retrieve every frame from the GPU, which will
+ // be slower, except for software-based renderers.
+ static bool s_use_emugl_subwindow = 1;
++static bool s_read_gpu_frames;
+ // Set to 1 to hide all QT windows and their subwindows except for the
+ // extended control window.
+ static bool s_qt_hide_windw = 0;
+@@ -251,19 +253,6 @@ RecorderStates emulator_window_recorder_state_get(void) {
+     return screen_recorder_state_get();
+ }
+
+-// Used as an emugl callback to get each frame of GPU display.
+-static void _emulator_window_on_gpu_frame(void* context,
+-                                          int width,
+-                                          int height,
+-                                          const void* pixels) {
+-    D("_emulator_window_on_gpu_frame enter\n");
+-    EmulatorWindow* emulator = (EmulatorWindow*)context;
+-    // This function is called from an EmuGL thread, which cannot
+-    // call the skin_ui_update_gpu_frame() function. Create a GpuFrame
+-    // instance, and send its address into the pipe.
+-    skin_ui_update_gpu_frame(emulator->ui, width, height, pixels);
+-}
+-
+ extern void android_load_multi_display_config();
+ void emulator_window_setup(EmulatorWindow* emulator) {
+     user_event_agent = emulator->uiEmuAgent->userEvents;
+@@ -330,11 +319,12 @@ void emulator_window_setup(EmulatorWindow* emulator) {
+             .framebuffer_invalidate = &emulator_window_framebuffer_invalidate,
+     };
+
+-    // for gpu off or gpu guest, we don't use the subwindow
+-    if (!getConsoleAgents()->settings->hw()->hw_gpu_enabled ||
+-        !strcmp(getConsoleAgents()->settings->hw()->hw_gpu_mode, "guest")) {
+-        s_use_emugl_subwindow = 0;
+-    }
++    const AndroidHwConfig* hw = getConsoleAgents()->settings->hw();
++    bool host_gpu = hw->hw_gpu_enabled && strcmp(hw->hw_gpu_mode, "guest");
++    const char* software_window = getenv("ANDROID_GL_SOFTWARE_RENDERER");
++    s_read_gpu_frames = host_gpu && software_window && software_window[0] &&
++                        software_window[0] != '0';
++    s_use_emugl_subwindow = host_gpu && !s_read_gpu_frames;
+     if (getConsoleAgents()
+                 ->settings->android_cmdLineOptions()
+                 ->qt_hide_window) {
+@@ -343,11 +333,13 @@ void emulator_window_setup(EmulatorWindow* emulator) {
+
+     if (s_use_emugl_subwindow) {
+         VERBOSE_PRINT(gles, "Using EmuGL sub-window for GPU display");
++    } else if (s_read_gpu_frames) {
++        VERBOSE_PRINT(gles, "Presenting GPU frames through Qt");
+     } else {
+         VERBOSE_PRINT(gles, "Using guest rendering for display");
+     }
+
+-    if (s_use_emugl_subwindow) {
++    if (host_gpu) {
+         if (resizableEnabled()) {
+             // pre-set display configs for resizable AVD
+             resizableInit();
+@@ -383,6 +375,9 @@ void emulator_window_setup(EmulatorWindow* emulator) {
+     if (!emulator->ui) {
+         return;
+     }
++    if (s_read_gpu_frames) {
++        gpu_frame_set_record_mode(true, 0);
++    }
+
+     if (getConsoleAgents()->hw_control) {
+         int current_brightness =
+@@ -723,6 +718,9 @@ int emulator_window_init(EmulatorWindow* emulator,
+
+ void emulator_window_done(EmulatorWindow* emulator) {
+     if (emulator->ui) {
++        if (s_read_gpu_frames) {
++            gpu_frame_set_record_mode(false, 0);
++        }
+         skin_ui_free(emulator->ui);
+         emulator->ui = NULL;
+     }
+@@ -738,6 +736,13 @@ void emulator_window_refresh(EmulatorWindow* emulator) {
+      * framebuffer has changed */
+     qframebuffer_check_updates();
+     if (emulator->ui && !emulator->done) {
++        if (s_read_gpu_frames) {
++            int width, height;
++            const void* pixels = gpu_frame_get_record_frame(0, &width, &height);
++            if (pixels) {
++                skin_ui_update_gpu_frame(emulator->ui, width, height, pixels);
++            }
++        }
+         if (skin_ui_process_events(emulator->ui)) {
+             // Quit program.
+             emulator->done = true;
+--- a/android/android-ui/modules/aemu-ui-window/src/android/main-common-ui.c
++++ b/android/android-ui/modules/aemu-ui-window/src/android/main-common-ui.c
+@@ -12,10 +12,11 @@
+ #include "android/main-common-ui.h"
+
+ #include <assert.h>
++#include <signal.h>
+ #include <stdint.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+-#include <signal.h>
+
+ #include "aemu/base/gl_object_counter.h"
+ #include "aemu/base/logging/CLog.h"
+@@ -24,7 +25,7 @@
+ #include "android/emulation/control/globals_agent.h"
+ #include "android/emulator-window.h"
+ #include "android/main-emugl.h"
+-#include "host-common/opengles.h"
++#include "android/metrics/DependentMetrics.h"
+ #include "android/resource.h"
+ #include "android/skin/image.h"
+ #include "android/skin/keyboard.h"
+@@ -40,8 +41,8 @@
+ #include "host-common/misc.h"
+ #include "host-common/multi_display_agent.h"
+ #include "host-common/opengl/emugl_config.h"
++#include "host-common/opengles.h"
+ #include "host-common/vm_operations.h"
+-#include "android/metrics/DependentMetrics.h"
+
+ #ifdef __APPLE__
+ #include <ApplicationServices/ApplicationServices.h>
+@@ -418,6 +419,22 @@ bool startRenderer(RendererConfig* config_inout) {
+     const QAndroidMultiDisplayAgent* multi_display_agent =
+             getConsoleAgents()->multi_display;
+
++    // Qt may have selected Wayland after the initial GPU configuration.
++    // Re-select GLES before loading the renderer, keeping the chosen Vulkan
++    // mode.
++    const char* software_window = getenv("ANDROID_GL_SOFTWARE_RENDERER");
++    if (config_inout->selectedGlesRenderer == SELECTED_RENDERER_HOST &&
++        software_window && !strcmp(software_window, "1")) {
++        EmuglConfig config;
++        if (!emuglConfig_init(&config, hw->hw_gpu_mode, opts->no_window,
++                              avdInfo_getApiLevel(avd))) {
++            return false;
++        }
++        emuglConfig_setupEnv(&config);
++        config_inout->selectedGlesRenderer =
++                emuglConfig_get_current_gles_renderer();
++    }
++
+     int gles_init_res = android_initOpenglesEmulation();
+     if (gles_init_res < 0) {
+         derror("Could not initialize Opengl ES Emulation! (Error: %d)",
+--- a/android/android-ui/modules/aemu-ui-window/src/android/skin/window.c
++++ b/android/android-ui/modules/aemu-ui-window/src/android/skin/window.c
+@@ -130,7 +130,7 @@ typedef struct ADisplay {
+     SkinImage* onion;    /* onion image */
+     SkinRect onion_rect; /* onion rect, if any */
+     int brightness;
+-    void* gpu_frame;      /* GL_RGBA, datasize.w * datasize.h * 4 bytes */
++    void* gpu_frame;      /* BGRA, datasize.w * datasize.h * 4 bytes */
+     SkinSurface* surface; /* displayed surface after rotation + onion */
+     uint32_t id;
+ } ADisplay;
+@@ -3058,16 +3058,8 @@ void skin_window_update_gpu_frame(SkinWindow* window,
+                     size);
+         }
+     }
+-    // Convert from GL_RGBA to 32-bit ARGB.
+-    {
+-        const uint8_t* src = pixels;
+-        uint32_t* dst = (uint32_t*)disp->gpu_frame;
+-        uint32_t* dst_end = dst + w * h;
+-        for (; dst < dst_end; src += 4, dst += 1) {
+-            dst[0] = ((uint32_t)src[3] << 24) | ((uint32_t)src[0] << 16) |
+-                     ((uint32_t)src[1] << 8) | (uint32_t)src[2];
+-        }
+-    }
++    // The readback bridge provides BGRA, which is native ARGB32 on our hosts.
++    memcpy(disp->gpu_frame, pixels, (size_t)w * h * 4);
+
+     skin_window_update_display(window, 0, 0, w, h);
+ }
