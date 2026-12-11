@@ -73,6 +73,7 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
         if stage == "graphics-mesa" and host.endswith("-musl"):
             files.extend(patches.glob("mesa-*.patch"))
         if stage == "graphics-vulkan" and host == "aarch64-macos":
+            inputs["macos_moltenvk"] = sources["macos_moltenvk"]
             inputs["macos_vulkan_drivers"] = sources["macos_vulkan_drivers"]
             files.append(ROOT / "scripts/build-macos-vulkan-drivers.sh")
             files.extend(patches.glob("moltenvk-*.patch"))

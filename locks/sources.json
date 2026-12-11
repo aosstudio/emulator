@@ -3005,14 +3005,12 @@
       "license": "GPL-2.0-only"
     }
   },
+  "macos_moltenvk": {
+    "url": "https://android.googlesource.com/platform/external/moltenvk",
+    "revision": "4d44e42aacc0734d4c55e26602e5aded66f73f6c",
+    "license": "Apache-2.0"
+  },
   "macos_vulkan_drivers": {
-    "moltenvk": {
-      "url": "https://android.googlesource.com/platform/external/moltenvk/+archive/4d44e42aacc0734d4c55e26602e5aded66f73f6c.tar.gz",
-      "archive": "moltenvk-4d44e42aacc0734d4c55e26602e5aded66f73f6c.tar.gz",
-      "tree_sha256": "146ae9de829feeb20eef8f8327139848a7b49606651e17de2fe08aa7d1eba241",
-      "directory": "moltenvk",
-      "license": "Apache-2.0"
-    },
     "mesa": {
       "url": "https://archive.mesa3d.org/mesa-26.3.1.tar.xz",
       "archive": "mesa-26.3.1.tar.xz",

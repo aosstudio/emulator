@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root=$PWD
 build=$1
 vulkan=$2
 licenses="$3/macos-vulkan"
@@ -9,7 +8,15 @@ python=${PYTHON:-python3}
 jobs=${JOBS:-$(nproc)}
 src="$build/source"
 mvk="$src/moltenvk"
-mkdir -p "$build" "$vulkan/icds" "$licenses"
+mkdir -p "$mvk" "$vulkan/icds" "$licenses"
+# Fetch the pinned revision directly when producing the source archive.
+mvk_url=$(jq -er '.macos_moltenvk.url' locks/sources.json)
+mvk_revision=$(jq -er '.macos_moltenvk.revision' locks/sources.json)
+git init --quiet --bare "$build/moltenvk.git"
+git -C "$build/moltenvk.git" -c protocol.allow=never -c protocol.https.allow=always \
+    fetch --no-tags --depth=1 "$mvk_url" "$mvk_revision"
+test "$(git -C "$build/moltenvk.git" rev-parse FETCH_HEAD)" = "$mvk_revision"
+git -C "$build/moltenvk.git" -c tar.umask=0022 archive "$mvk_revision" | tar -x -C "$mvk"
 "$python" scripts/inputs.py macos_vulkan_drivers "$src"
 
 # The Google fork's Xcode projects build SPIRV-Cross and SPIRV-Tools from source.
@@ -27,9 +34,8 @@ settings=(-destination 'generic/platform=macOS' -configuration Release -jobs "$j
         -derivedDataPath "$mvk/External/build/Intermediates/macOS" SKIP_PACKAGING=Y "${settings[@]}"
     PROJECT_DIR="$mvk" CONFIGURATION=Release bash Scripts/create_ext_lib_xcframeworks.sh
     ln -s Release "$mvk/External/build/Latest"
-    MVK_GIT_REV=$(jq -er '.macos_vulkan_drivers.moltenvk.archive | sub("^moltenvk-"; "") | sub("[.]tar[.]gz$"; "")' "$root/locks/sources.json")
     xcodebuild build -project MoltenVKPackaging.xcodeproj -scheme MoltenVK-macOS-dylib \
-        -derivedDataPath "$build/moltenvk" "MVK_GIT_REV=$MVK_GIT_REV" "${settings[@]}"
+        -derivedDataPath "$build/moltenvk" "MVK_GIT_REV=$mvk_revision" "${settings[@]}"
 )
 install_icd() {
     local dylib=$1 manifest=$2 name=$3
