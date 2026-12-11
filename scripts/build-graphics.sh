@@ -267,11 +267,17 @@ ARGS
         printf "[binaries]\npython3 = '''%s'''\n" "$mesa_python" > "$work/mesa-native.ini"
         # Mesa embeds the prefix in the runtime driver and data search paths.
         mesa_install="$work/mesa-install/usr/local"
+        shared_llvm=enabled
+        if [[ $EMU_HOST == *-musl ]]; then
+            # Qt can load a system Mesa built with a different LLVM version.
+            shared_llvm=disabled
+            apply_one mesa mesa-lavapipe-icd-symbols
+        fi
         meson setup "$work/mesa" "$src/mesa" --buildtype=release --wrap-mode=nodownload \
             --native-file "$work/mesa-native.ini" \
             --prefix=/usr/local --libdir=lib \
             -Dplatforms=x11 -Dgallium-drivers=llvmpipe -Dvulkan-drivers=swrast \
-            -Dllvm=enabled -Dshared-llvm=enabled -Dglvnd=disabled -Degl=enabled \
+            -Dllvm=enabled "-Dshared-llvm=$shared_llvm" -Dglvnd=disabled -Degl=enabled \
             -Dgles1=enabled -Dgles2=enabled -Dopengl=true -Dgbm=enabled -Dglx=dri \
             -Dvideo-codecs=[]
         meson compile -C "$work/mesa" -j "$jobs"

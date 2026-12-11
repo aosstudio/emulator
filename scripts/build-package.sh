@@ -53,6 +53,8 @@ if [[ $EMU_HOST == *-macos ]]; then
     patch -t -p1 -d "$src/hardware/google/gfxstream" < patches/gfxstream-astc-target-isa.patch
 else
     patch -t -p1 -d "$qemu" < patches/system-shared-libxml2.patch
+    patch -t -p1 -d "$qemu" < patches/qemu-wayland-presentation.patch
+    patch -t -p1 -d "$src/hardware/google/gfxstream" < patches/gfxstream-check-dmabuf-export.patch
 fi
 if [[ $EMU_ARCH == aarch64 ]]; then
     patch -t -p1 -d "$qemu" < patches/qemu-camera-dimension-casts.patch
@@ -307,6 +309,16 @@ if [[ $EMU_HOST == *-macos ]]; then
     done < <(find "$product" -type f -perm -100 -print0)
     sed -i '' 's/^Pkg.Desc=.*/Pkg.Desc=AOSStudio Emulator/' "$product/source.properties"
 else
+    qt_runtime="$product/lib64/qt"
+    install -m 755 "$parts/qt/lib/"libQt6Wayland{Client,EglClientHwIntegration}AndroidEmu.so.6 \
+        "$qt_runtime/lib/"
+    for plugin in platforms/libqwayland-generic platforms/libqwayland-egl \
+        wayland-graphics-integration-client/libqt-plugin-wayland-egl \
+        wayland-shell-integration/libxdg-shell \
+        wayland-decoration-client/libbradient; do
+        install -D -m 755 "$parts/qt/plugins/${plugin}AndroidEmu.so" \
+            "$qt_runtime/plugins/${plugin}AndroidEmu.so"
+    done
     sed -i 's/^Pkg.Desc=.*/Pkg.Desc=AOSStudio Emulator/' "$product/source.properties"
 fi
 "$python" scripts/package.py "$product"

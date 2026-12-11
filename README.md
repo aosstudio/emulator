@@ -13,4 +13,6 @@ AOSStudio Emulator builds the host emulator from pinned public sources. The pack
 
 The macOS packages support macOS 12 or later. [Build guide](docs/build.md)
 
+On Linux, the emulator opens a native Wayland window in a Wayland session and uses X11/XCB in an X11 session. Set `QT_QPA_PLATFORM=xcb` to use XWayland on a Wayland desktop. Native Wayland requires the host Wayland client, cursor, and EGL libraries.
+
 [LICENSE](LICENSE) covers the code in this repository. Packaged components retain their respective licenses and notices.

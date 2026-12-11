@@ -52,8 +52,17 @@ cmake -S "$sources/qtbase" -B "$work/qtbase" "${common[@]}" \
     "${base_options[@]}" -DFEATURE_glib=OFF
 cmake --build "$work/qtbase" --parallel "$jobs"
 DESTDIR="$destdir" cmake --install "$work/qtbase" --strip
-for module in qtsvg qtimageformats; do
+modules=(qtsvg qtimageformats)
+if [[ $EMU_HOST != *-macos ]]; then
+    modules+=(qtwayland)
+    # qtwaylandscanner links the freshly staged QtCore before installation.
+    export LD_LIBRARY_PATH="$install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+for module in "${modules[@]}"; do
     options=()
+    if [[ $module == qtwayland ]]; then
+        options+=(-DFEATURE_wayland_client=ON -DFEATURE_wayland_server=OFF -DFEATURE_wayland_egl=ON)
+    fi
     if [[ "$module" = qtimageformats && $EMU_HOST != *-macos ]]; then
         options+=(-DINPUT_tiff=system -DINPUT_webp=system)
         if [[ -n "$overlay" ]]; then
@@ -81,7 +90,7 @@ done
 test -f "$install/include/QtGui/6.5.3/QtGui/private/qkeymapper_p.h"
 test -f "$install/plugins/platforms/$platform_plugin"
 mkdir -p "$install/licenses"
-for module in qtbase qtsvg qtimageformats; do
+for module in qtbase "${modules[@]}"; do
     cp -a "$sources/$module/LICENSES" "$install/licenses/$module"
 done
 if [[ $EMU_HOST == *-gnu ]]; then

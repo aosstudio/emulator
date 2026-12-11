@@ -24,6 +24,14 @@
       "tree_root": "qtsvg-220cd8c6261552f0fcf47061c64f862adae29b55",
       "directory": "qtsvg",
       "license": "LGPL-3.0-only or GPL options, with file-level licenses and upstream notices"
+    },
+    "qtwayland": {
+      "url": "https://codeload.github.com/qt/qtwayland/tar.gz/aa1fb0bed82299e753c89a4e56611347baa75bcd",
+      "sha256": "734fb7c0f5a045462066aa56fdb6b918c8e306fcf475a93d18655b030b6cbebf",
+      "archive": "qtwayland-aa1fb0bed82299e753c89a4e56611347baa75bcd.tar.gz",
+      "tree_root": "qtwayland-aa1fb0bed82299e753c89a4e56611347baa75bcd",
+      "directory": "qtwayland",
+      "license": "LGPL-3.0-only or GPL options, with file-level licenses and upstream notices"
     }
   },
   "netsim": {

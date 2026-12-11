@@ -35,7 +35,7 @@ if [[ $ID == alpine ]]; then
         qt)
             packages+=(build-base clang21 cmake samurai pkgconf dbus-dev fontconfig-dev
                 freetype-dev libpng-dev tiff-dev vulkan-loader-dev libwebp-dev libx11-dev
-                libxcb-dev libxkbcommon-dev libxrender-dev mesa-dev zlib-dev linux-headers
+                libxcb-dev libxkbcommon-dev libxrender-dev mesa-dev wayland-dev zlib-dev linux-headers
                 xcb-util-dev xcb-util-cursor-dev xcb-util-image-dev xcb-util-keysyms-dev
                 xcb-util-renderutil-dev xcb-util-wm-dev)
             ;;
@@ -52,7 +52,7 @@ if [[ $ID == alpine ]]; then
                 packages+=(libxi-dev)
             fi
             if [[ $1 == graphics || $1 == graphics-mesa ]]; then
-                packages+=(py3-mako py3-markupsafe py3-packaging py3-yaml)
+                packages+=(libxml2-dev llvm21-static py3-mako py3-markupsafe py3-packaging py3-yaml)
             fi
             ;;
         package)
@@ -81,7 +81,7 @@ case "${1:?Supply a build target}" in
     qt)
         packages+=(build-essential clang-21/trixie-backports cmake ninja-build pkg-config libdbus-1-dev libegl-dev
             libfontconfig1-dev libfreetype-dev libgl-dev libpng-dev libtiff-dev
-            libvulkan-dev libwebp-dev libx11-dev libx11-xcb-dev libxcb-cursor-dev
+            libvulkan-dev libwayland-dev libwebp-dev libx11-dev libx11-xcb-dev libxcb-cursor-dev
             libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev
             libxcb-render-util0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev
             libxcb-util-dev libxcb-xfixes0-dev libxcb-xkb-dev libxkbcommon-x11-dev
