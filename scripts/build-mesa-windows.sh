@@ -41,6 +41,7 @@ TEMP=$(cygpath -w "$TMPDIR")
 TMP=$TEMP
 PYTHONPATH=$(cygpath -m "$wheels")
 PKG_CONFIG_LIBDIR=$(cygpath -m "$tools/lib/pkgconfig")
+export LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-s"
 
 cat > "$work/windows.ini" <<MESON
 [binaries]

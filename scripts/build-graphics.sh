@@ -262,6 +262,7 @@ case "$component" in
             apply_one angle/build angle-windows-vs-sdk
             apply_one angle/build angle-windows-debugger-dlls
             apply_one angle/build angle-windows-sdk-resource-compiler
+            apply_one angle/build angle-windows-reproducible-dlls
             apply_one angle angle-windows-spirv-type-equality
             export LD=lld-link.exe
         fi

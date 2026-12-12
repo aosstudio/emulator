@@ -222,6 +222,8 @@ INNER
             --cxxopt=/std:c++20 --host_cxxopt=/std:c++20 --features=compiler_param_file
             --enable_runfiles
             --@rules_rust//cargo/settings:incompatible_runfiles_cargo_manifest_dir
+            "${netsimd_link}/timestamp:${SOURCE_DATE_EPOCH:?}"
+            "${netsimd_link}/debug:none"
         )
     elif [[ $EMU_ARCH == aarch64 ]]; then
         patch --batch -p1 -d "$work/source/third_party/libslirp" < patches/netsim-libslirp-linux-ping.patch

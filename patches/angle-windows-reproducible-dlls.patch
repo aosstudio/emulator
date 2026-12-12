@@ -1,0 +1,37 @@
+Omit PDBs and their identifiers from Windows ANGLE links with symbols disabled.
+
+https://issues.chromium.org/issues/40190269
+
+--- a/config/compiler/BUILD.gn
++++ b/config/compiler/BUILD.gn
+@@ -2476,4 +2476 @@
+-    ldflags = [ "/DEBUG" ]
+-
+-    # All configs using /DEBUG should include this:
+-    configs = [ ":win_pdbaltpath" ]
++    ldflags = [ "/DEBUG:NONE" ]
+--- a/toolchain/win/BUILD.gn
++++ b/toolchain/win/BUILD.gn
+@@ -378 +377,0 @@
+-      pdbname = "${dllname}.pdb"
+@@ -382 +381 @@
+-      command = "$linker_wrapper$link /OUT:$dllname /nologo ${sys_lib_flags}/IMPLIB:$libname /DLL /PDB:$pdbname @$rspfile"
++      command = "$linker_wrapper$link /OUT:$dllname /nologo ${sys_lib_flags}/IMPLIB:$libname /DLL @$rspfile"
+@@ -390 +388,0 @@
+-        pdbname,
+@@ -396 +393,0 @@
+-        pdbname,
+@@ -413 +409,0 @@
+-      pdbname = "${dllname}.pdb"
+@@ -417 +413 @@
+-      command = "$linker_wrapper$link /OUT:$dllname /nologo ${sys_lib_flags}/DLL /PDB:$pdbname @$rspfile"
++      command = "$linker_wrapper$link /OUT:$dllname /nologo ${sys_lib_flags}/DLL @$rspfile"
+@@ -424 +419,0 @@
+-        pdbname,
+@@ -436 +430,0 @@
+-      pdbname = "$exename.pdb"
+@@ -440 +434 @@
+-      command = "$linker_wrapper$link /OUT:$exename /nologo ${sys_lib_flags} /PDB:$pdbname @$rspfile"
++      command = "$linker_wrapper$link /OUT:$exename /nologo ${sys_lib_flags} @$rspfile"
+@@ -447 +440,0 @@
+-        pdbname,
