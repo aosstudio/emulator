@@ -18,13 +18,20 @@ notices="$stage/licenses"
 compiler=$(dirname "$(command -v "$CC")")
 toolchain=$(cygpath -m "$compiler")
 platform=x64
+msbuild_arch=amd64
 vpx_arch=x86_64
 pixman_sse2=on
 if [[ $EMU_ARCH == aarch64 ]]; then
     platform=ARM64
+    msbuild_arch=arm64
     vpx_arch=arm64
     pixman_sse2=off
 fi
+vs=$(cygpath -u "${VSINSTALLDIR:?Initialize the Visual Studio build environment}")
+msbuild="$vs/MSBuild/Current/Bin/$msbuild_arch/MSBuild.exe"
+vc_targets="$vs/MSBuild/Microsoft/VC/v180"
+test -x "$msbuild"
+test -s "$vc_targets/Microsoft.Cpp.Default.props"
 
 "$python" scripts/inputs.py windows-host-libraries "$work/source"
 mkdir -p "$notices" "$work"/{x264,vpx,ffmpeg,e2fsprogs}
@@ -70,7 +77,8 @@ vpx="$common/libvpx/$tag"
     if [[ $EMU_ARCH == x86_64 ]]; then
         "$python" "$(cygpath -m "$root/scripts/windows-vpx-options.py")" "$(cygpath -m "$project")"
     fi
-    MSYS2_ARG_CONV_EXCL='*' MSBuild.exe "$(cygpath -m "$project")" /nologo "/m:$jobs" \
+    MSYS2_ARG_CONV_EXCL='*' "$msbuild" "$(cygpath -m "$project")" /nologo "/m:$jobs" \
+        "/p:VCTargetsPath=$(cygpath -m "$vc_targets")/" \
         /p:Configuration=Release "/p:Platform=$platform" /p:PlatformToolset=v145 \
         /p:CLToolExe=clang-cl.exe "/p:CLToolPath=$toolchain" \
         /p:LibToolExe=llvm-lib.exe "/p:LibToolPath=$toolchain"
