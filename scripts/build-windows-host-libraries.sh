@@ -37,7 +37,7 @@ x264="$common/x264/$tag"
     cd "$work/x264"
     cat > cl <<'CL'
 #!/usr/bin/env bash
-MSYS2_ARG_CONV_EXCL=/MD exec clang-cl.exe -fuse-ld=lld "$@" /MD
+MSYS2_ARG_CONV_EXCL=/MD exec clang-cl.exe -fuse-ld=lld /MD "$@"
 CL
     chmod +x cl
     if ! CC="$PWD/cl" AR=llvm-lib.exe LD=lld-link.exe RANLIB=: \

@@ -21,6 +21,20 @@ $llvm = Join-Path ($archive -replace '\.zip$', '') 'bin'
 if ((& "$llvm\clang.exe" -dumpmachine) -ne "$arch-w64-windows-gnu") {
     throw "Invalid LLVM-MinGW toolchain for $arch"
 }
+if (!(Test-Path -LiteralPath "$llvm\clang-cl.exe")) {
+    $driver = Get-ChildItem -LiteralPath $llvm -Filter 'clang-*.exe' |
+        Where-Object { $_.Name -match '^clang-\d+\.exe$' }
+    if (@($driver).Count -ne 1) { throw 'Expected one versioned LLVM-MinGW Clang driver' }
+    # The native driver selects the MSVC command-line mode from its name.
+    New-Item -ItemType HardLink -Path "$llvm\clang-cl.exe" -Target $driver.FullName | Out-Null
+}
+if (!(Test-Path -LiteralPath "$llvm\lld-link.exe")) {
+    New-Item -ItemType HardLink -Path "$llvm\lld-link.exe" -Target "$llvm\ld.lld.exe" | Out-Null
+}
+$clangCl = & "$llvm\clang-cl.exe" --version
+if ($LASTEXITCODE -or !($clangCl -match 'Target: .*windows-msvc')) {
+    throw 'The locked clang-cl does not select the MSVC target'
+}
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vs = & $vswhere -latest -version '[18.0,19.0)' -property installationPath
