@@ -1,0 +1,29 @@
+Use AEMU's native Windows ARM64 setjmp implementation in gfxstream.
+
+https://issuetracker.google.com/issues/386749845
+
+--- a/common/base/windows/CMakeLists.txt
++++ b/common/base/windows/CMakeLists.txt
+@@ -19,21 +19,12 @@
+ if(INCLUDE_ANDROID_CMAKE)
+   # This is a posix wrapper for windows-msvc build.
+-  android_nasm_compile(TARGET
+-                       setjmp_asm_li
+-                       LICENSE
+-                       Apache-2.0
+-                       SRC
+-                       src/setjmp.asm)
+-
+   android_add_library(TARGET
+                       gfxstream_common_base_windows_compat
+                       LICENSE
+                       Apache-2.0
+                       SRC
+                       "")
+-  target_link_libraries(gfxstream_common_base_windows_compat
+-                        PRIVATE
+-                        setjmp_asm_lib)
++  target_link_libraries(gfxstream_common_base_windows_compat PRIVATE msvc-posix-compat)
+ else()
+   add_library(gfxstream_common_base_windows_compat)
+ endif()

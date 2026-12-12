@@ -62,6 +62,8 @@ arm64_options=()
 if [[ $EMU_ARCH == aarch64 ]]; then
     patch --batch --forward --fuzz=0 -p1 -d "$src/hardware/google/aemu" \
         < patches/windows-arm64/aemu-setjmp.patch
+    patch --batch --forward --fuzz=0 -p1 -d "$src/hardware/google/gfxstream" \
+        < patches/windows-arm64/gfxstream-setjmp.patch
     patch --batch --forward --fuzz=0 -p1 -d "$src/external" \
         < patches/emulator-windows-arm64-dependencies.patch
     patch --batch --forward --fuzz=0 -p1 -d "$qemu" \
