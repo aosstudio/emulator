@@ -162,7 +162,8 @@ case "$component" in
         elif [[ $EMU_HOST == *-windows ]]; then
             build_type=MinSizeRel
             swiftshader_library=vk_swiftshader.dll
-            cmake_options+=(-DCMAKE_SYSTEM_NAME=Windows)
+            # The upstream launcher also wraps rc.exe, which ccache cannot use.
+            cmake_options+=(-DCMAKE_SYSTEM_NAME=Windows -DCCACHE_FOUND:FILEPATH=OFF)
             if [[ $EMU_ARCH == aarch64 ]]; then
                 apply_one swiftshader-vulkan swiftshader-vulkan-windows-arm64-jit
             fi
