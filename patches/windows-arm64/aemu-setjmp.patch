@@ -1,0 +1,17 @@
+Build the native ARM64 setjmp implementation in the Windows POSIX library.
+
+https://issuetracker.google.com/issues/386749845
+
+--- a/windows/CMakeLists.txt
++++ b/windows/CMakeLists.txt
+@@ -6,9 +6,7 @@
+ if(INCLUDE_ANDROID_CMAKE)
+   # This is a posix wrapper for windows-msvc build.
+-  android_nasm_compile(TARGET setjmp_asm_lib LICENSE Apache-2.0 SRC
+-                       src/setjmp.asm)
+   android_add_library(TARGET msvc-posix-compat LICENSE Apache-2.0 SRC "")
+-  target_link_libraries(msvc-posix-compat PRIVATE setjmp_asm_lib)
++  target_sources(msvc-posix-compat PRIVATE src/setjmp_arm64.c)
+   android_add_executable(TARGET proc-killer LICENSE Apache-2.0 SRC src/proc-killer.cpp)
+ else()
+   add_library(msvc-posix-compat)

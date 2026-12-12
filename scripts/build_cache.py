@@ -122,6 +122,8 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
             for name in ("glib-musl-config.sh", platform_recipe, "package.py")
         )
         files.extend(patches.glob("*.patch"))
+        if host == "aarch64-windows":
+            files.extend((patches / "windows-arm64").glob("*.patch"))
         files.append(archive_path("firmware", host))
         components = set(COMPONENTS)
         if macos:
