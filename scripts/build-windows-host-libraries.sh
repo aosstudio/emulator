@@ -37,12 +37,15 @@ x264="$common/x264/$tag"
     cd "$work/x264"
     cat > cl <<'CL'
 #!/usr/bin/env bash
-MSYS2_ARG_CONV_EXCL=/MD exec clang-cl.exe "$@" /MD
+MSYS2_ARG_CONV_EXCL=/MD exec clang-cl.exe -fuse-ld=lld "$@" /MD
 CL
     chmod +x cl
-    CC="$PWD/cl" AR=llvm-lib.exe LD=lld-link.exe RANLIB=: \
+    if ! CC="$PWD/cl" AR=llvm-lib.exe LD=lld-link.exe RANLIB=: \
         "$source/x264/configure" --prefix="$x264" --host="$EMU_ARCH-w64-mingw32" \
-            --enable-static --disable-cli --disable-asm --disable-opencl
+            --enable-static --disable-cli --disable-asm --disable-opencl; then
+        cat config.log >&2
+        exit 1
+    fi
     # x264's AArch64 dispatch assumes that NEON assembly is present.
     if [[ $EMU_ARCH == aarch64 ]]; then
         grep -q '^#define ARCH_AARCH64 1$' config.h

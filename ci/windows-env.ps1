@@ -43,3 +43,4 @@ foreach ($line in $variables) {
     }
 }
 "$llvm" >> $env:GITHUB_PATH
+"LLVM_ROOT=$(Split-Path -Parent $llvm)" >> $env:GITHUB_ENV

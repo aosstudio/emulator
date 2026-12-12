@@ -127,7 +127,7 @@ jobs:
           COMPONENT: ${{ matrix.component }}
           ORAS_SETUP_OUTCOME: ${{ steps.oras.outcome }}
         run: |
-          export PATH="/usr/bin:$PATH"
+          export PATH="$(cygpath -u "$LLVM_ROOT")/bin:/usr/bin:$PATH"
           make "$COMPONENT" JOBS="$(nproc)"
           mv -- "out/components/$EMU_HOST/$COMPONENT.tar.zst" \
             "out/components/$EMU_HOST/$EMU_HOST-$COMPONENT.tar.zst"
@@ -220,7 +220,7 @@ jobs:
         env:
           ORAS_SETUP_OUTCOME: ${{ steps.oras.outcome }}
         run: |
-          export PATH="/usr/bin:$PATH"
+          export PATH="$(cygpath -u "$LLVM_ROOT")/bin:/usr/bin:$PATH"
           component_dir="out/components/$EMU_HOST"
           for archive in "$component_dir/$EMU_HOST"-*.tar.zst; do
             filename=${archive##*/}
