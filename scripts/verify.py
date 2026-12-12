@@ -490,13 +490,22 @@ def main() -> None:
         guests = ("aarch64",) if arch == "aarch64" else ("x86_64", "aarch64")
         for guest in guests:
             for suffix in ("", "-headless"):
+                backend_env = environment
+                if windows:
+                    # The launcher normally supplies the bundled DLL search paths.
+                    lib64 = emulator / "lib64"
+                    paths = [lib64 / "qt" / "lib"] if not suffix else []
+                    paths.extend((lib64 / "vulkan", lib64 / "gles_swiftshader", lib64))
+                    backend_env = environment | {
+                        "PATH": os.pathsep.join((*map(str, paths), environment["PATH"]))
+                    }
                 backend = (
                     emulator
                     / "qemu"
                     / f"{'windows' if windows else 'darwin'}-{arch}"
                     / f"qemu-system-{guest}{suffix}{'.exe' if windows else ''}"
                 )
-                subprocess.run([backend, "-version"], env=environment, check=True)
+                subprocess.run([backend, "-version"], env=backend_env, check=True)
     else:
         boot(work, emulator, CACHE / inputs["guest_kernel"][arch]["name"], arch)
 
