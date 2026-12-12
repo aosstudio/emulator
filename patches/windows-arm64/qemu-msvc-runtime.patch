@@ -1,0 +1,9 @@
+Install the Visual C++ runtime with the Windows ARM64 launcher and backend.
+
+https://issuetracker.google.com/issues/386087988
+
+--- a/android/emulator/CMakeLists.txt
++++ b/android/emulator/CMakeLists.txt
+@@ -155 +155 @@
+-android_install_dependency(windows_msvc-x86_64 MSVC_DEPENDENCIES)
++android_install_dependency(windows MSVC_DEPENDENCIES)

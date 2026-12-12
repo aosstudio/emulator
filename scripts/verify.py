@@ -296,6 +296,7 @@ def check_host_binaries(emulator: Path, host: str) -> None:
     arch = host.split("-", 1)[0]
     if host.endswith("-windows"):
         pe_machine = {"x86_64": 0x8664, "aarch64": 0xAA64}[arch]
+        runtime = ("msvcp140.dll", "vcruntime140.dll")
         binaries = (
             "emulator.exe",
             "emulator-check.exe",
@@ -304,6 +305,8 @@ def check_host_binaries(emulator: Path, host: str) -> None:
             "lib64/gles_swiftshader/libEGL.dll",
             "lib64/vulkan/vk_swiftshader.dll",
             "lib64/vulkan/libvulkan_lvp.dll",
+            *runtime,
+            *(f"qemu/windows-{arch}/{dll}" for dll in runtime),
         )
         for binary in binaries:
             path = emulator / binary

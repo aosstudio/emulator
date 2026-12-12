@@ -68,6 +68,8 @@ if [[ $EMU_ARCH == aarch64 ]]; then
         < patches/emulator-windows-arm64-dependencies.patch
     patch --batch --forward --fuzz=0 -p1 -d "$qemu" \
         < patches/qemu-windows-arm64-whpx.patch
+    patch --batch --forward --fuzz=0 -p1 -d "$qemu" \
+        < patches/windows-arm64/qemu-msvc-runtime.patch
     resource_dir=$("$compiler/clang.exe" -print-resource-dir)
     builtins="$resource_dir/lib/windows/libclang_rt.builtins-aarch64.a"
     test -s "$builtins"
