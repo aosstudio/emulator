@@ -1978,6 +1978,34 @@
       "license": "BSD-3-Clause and upstream notices",
       "file": "dist/go1.22.4.darwin-amd64.tar.gz",
       "sha256": "c95967f50aa4ace34af0c236cbdb49a9a3e80ee2ad09d85775cb4462a5c19ed3"
+    },
+    "x86_64-windows": {
+      "url": "https://github.com/bazelbuild/bazel/releases/download/9.1.1rc1/bazel_nojdk-9.1.1rc1-windows-x86_64.exe",
+      "archive": "bazel_nojdk-9.1.1rc1-windows-x86_64.exe",
+      "license": "Apache-2.0",
+      "file": "bazel.exe",
+      "sha256": "82a9ab6d99e3b8e34a168e3ce827033816ac1fb1cb4a294c83125cc19ef05d02"
+    },
+    "aarch64-windows": {
+      "url": "https://github.com/bazelbuild/bazel/releases/download/9.1.1rc1/bazel_nojdk-9.1.1rc1-windows-arm64.exe",
+      "archive": "bazel_nojdk-9.1.1rc1-windows-arm64.exe",
+      "license": "Apache-2.0",
+      "file": "bazel.exe",
+      "sha256": "8a13b194c84cc24041ebf119cb656841e57f8e4ad5db1983e241e20cc8d596e0"
+    },
+    "go_windows_x86_64": {
+      "url": "https://go.dev/dl/go1.22.4.windows-amd64.zip",
+      "archive": "go1.22.4.windows-amd64.zip",
+      "license": "BSD-3-Clause and upstream notices",
+      "file": "dist/go1.22.4.windows-amd64.zip",
+      "sha256": "26321c4d945a0035d8a5bc4a1965b0df401ff8ceac66ce2daadabf9030419a98"
+    },
+    "go_windows_aarch64": {
+      "url": "https://go.dev/dl/go1.22.4.windows-arm64.zip",
+      "archive": "go1.22.4.windows-arm64.zip",
+      "license": "BSD-3-Clause and upstream notices",
+      "file": "dist/go1.22.4.windows-arm64.zip",
+      "sha256": "8a2daa9ea28cbdafddc6171aefed384f4e5b6e714fb52116fe9ed25a132f37ed"
     }
   },
   "netsim_musl_source": {
@@ -3189,6 +3217,274 @@
         "rustc-1.100.0-aarch64-apple-darwin/rustc/share/doc/rust/COPYRIGHT.html",
         "rustc-1.100.0-aarch64-apple-darwin/rustc/share/doc/rust/licenses"
       ]
+    }
+  },
+  "mesa-windows-aarch64": {
+    "llvm": {
+      "url": "https://repo.msys2.org/mingw/clangarm64/mingw-w64-clang-aarch64-llvm-23.1.7-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-aarch64-llvm-23.1.7-1-any.pkg.tar.zst",
+      "sha256": "8cf1aae192638d9310625eb24c8ebaae774f4b51de532757279183b205c4a107",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "file": "mesa-host/mingw-w64-clang-aarch64-llvm-23.1.7-1-any.pkg.tar.zst"
+    },
+    "llvm-libs": {
+      "url": "https://repo.msys2.org/mingw/clangarm64/mingw-w64-clang-aarch64-llvm-libs-23.1.7-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-aarch64-llvm-libs-23.1.7-1-any.pkg.tar.zst",
+      "sha256": "38803dfe4cd801c6ee98911bd0fa71a375ebe1e6a4cbbcce5703c1e7ec6e8b69",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "file": "mesa-host/mingw-w64-clang-aarch64-llvm-libs-23.1.7-1-any.pkg.tar.zst"
+    },
+    "llvm-tools": {
+      "url": "https://repo.msys2.org/mingw/clangarm64/mingw-w64-clang-aarch64-llvm-tools-23.1.7-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-aarch64-llvm-tools-23.1.7-1-any.pkg.tar.zst",
+      "sha256": "b3df1d78146fae4b3722e80d5225072688dd90e65053d5e6e015580fced7362c",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "file": "mesa-host/mingw-w64-clang-aarch64-llvm-tools-23.1.7-1-any.pkg.tar.zst"
+    },
+    "libffi": {
+      "url": "https://repo.msys2.org/mingw/clangarm64/mingw-w64-clang-aarch64-libffi-3.8.3-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-aarch64-libffi-3.8.3-1-any.pkg.tar.zst",
+      "sha256": "4bb625dee2d6eda22d95caaa3da3fe1c751438d1907625d27f4d6d948b60aa0a",
+      "license": "MIT",
+      "file": "mesa-host/mingw-w64-clang-aarch64-libffi-3.8.3-1-any.pkg.tar.zst"
+    },
+    "libxml2": {
+      "url": "https://repo.msys2.org/mingw/clangarm64/mingw-w64-clang-aarch64-libxml2-2.15.4-3-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-aarch64-libxml2-2.15.4-3-any.pkg.tar.zst",
+      "sha256": "e9834f865456b02022614f412c25aa998895ea241ff5977a609c260c5920fe94",
+      "license": "MIT",
+      "file": "mesa-host/mingw-w64-clang-aarch64-libxml2-2.15.4-3-any.pkg.tar.zst"
+    },
+    "zlib": {
+      "url": "https://repo.msys2.org/mingw/clangarm64/mingw-w64-clang-aarch64-zlib-1.4-3-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-aarch64-zlib-1.4-3-any.pkg.tar.zst",
+      "sha256": "8f4ec871cfa7d479916c66345fc661600ddace5d69933b615520b2b13e26bd25",
+      "license": "Zlib",
+      "file": "mesa-host/mingw-w64-clang-aarch64-zlib-1.4-3-any.pkg.tar.zst"
+    },
+    "zstd": {
+      "url": "https://repo.msys2.org/mingw/clangarm64/mingw-w64-clang-aarch64-zstd-1.6.0-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-aarch64-zstd-1.6.0-1-any.pkg.tar.zst",
+      "sha256": "ea0dca3f10de809a7823f23a2ab1b0528dff531f8747558104584761c05952ef",
+      "license": "BSD-3-Clause OR GPL-2.0-or-later",
+      "file": "mesa-host/mingw-w64-clang-aarch64-zstd-1.6.0-1-any.pkg.tar.zst"
+    },
+    "pkgconf": {
+      "url": "https://repo.msys2.org/mingw/clangarm64/mingw-w64-clang-aarch64-pkgconf-1~3.0.11-2-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-aarch64-pkgconf-1~3.0.11-2-any.pkg.tar.zst",
+      "sha256": "f57dea3be147cd34babc509e24afdddbac17f30081f327698e62e99f3a552036",
+      "license": "ISC",
+      "file": "mesa-host/mingw-w64-clang-aarch64-pkgconf-1~3.0.11-2-any.pkg.tar.zst"
+    },
+    "libiconv": {
+      "url": "https://repo.msys2.org/mingw/clangarm64/mingw-w64-clang-aarch64-libiconv-1.19.1-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-aarch64-libiconv-1.19.1-1-any.pkg.tar.zst",
+      "sha256": "71091b7681d3e94820422793a8c23b612d52b1a858615d95acbb389cd3dd7206",
+      "license": "LGPL-2.1-or-later OR documentation:spdx:GPL-3.0-or-later",
+      "file": "mesa-host/mingw-w64-clang-aarch64-libiconv-1.19.1-1-any.pkg.tar.zst"
+    },
+    "markupsafe": {
+      "url": "https://files.pythonhosted.org/packages/9f/a8/9b662783ffaa1149221432a923cee562f78b9cbbb8baa3df9b3753e63e1e/markupsafe-3.0.4-cp313-cp313-win_arm64.whl",
+      "archive": "markupsafe-3.0.4-cp313-cp313-win_arm64.whl",
+      "sha256": "06de8ef6331f6e822c28d577dc8bf43fe398800477c49498f38fc38b67ff33fc",
+      "license": "BSD-3-Clause",
+      "file": "mesa-host/markupsafe-3.0.4-cp313-cp313-win_arm64.whl"
+    },
+    "pyyaml": {
+      "url": "https://files.pythonhosted.org/packages/94/44/0ed649c2c1cc37b342042c3a4609247b74201c23a6f7f01f5dd222eae2bd/pyyaml-6.0.4-cp313-cp313-win_arm64.whl",
+      "archive": "pyyaml-6.0.4-cp313-cp313-win_arm64.whl",
+      "sha256": "f617e4e5c619fef5284335b24e3af3a77ce08dc5c389ff4b25033bb2749032b7",
+      "license": "MIT",
+      "file": "mesa-host/pyyaml-6.0.4-cp313-cp313-win_arm64.whl"
+    },
+    "bison": {
+      "url": "https://repo.msys2.org/msys/x86_64/bison-3.8.2-5-x86_64.pkg.tar.zst",
+      "archive": "bison-3.8.2-5-x86_64.pkg.tar.zst",
+      "sha256": "7439ca784a9909e0730a513d3aff15852c3b292ac85053fa2dd7a2a19c1ce04c",
+      "license": "GPL-3.0-or-later",
+      "file": "mesa-host/bison-3.8.2-5-x86_64.pkg.tar.zst"
+    },
+    "flex": {
+      "url": "https://repo.msys2.org/msys/x86_64/flex-2.6.4-5-x86_64.pkg.tar.zst",
+      "archive": "flex-2.6.4-5-x86_64.pkg.tar.zst",
+      "sha256": "ec3b2a07dd472e8715395ef86fa3583f9ba729d531f03a688448fb48d219a1bc",
+      "license": "BSD-2-Clause",
+      "file": "mesa-host/flex-2.6.4-5-x86_64.pkg.tar.zst"
+    },
+    "m4": {
+      "url": "https://repo.msys2.org/msys/x86_64/m4-1.4.21-1-x86_64.pkg.tar.zst",
+      "archive": "m4-1.4.21-1-x86_64.pkg.tar.zst",
+      "sha256": "b561e8871c7599502d9fae7196ee965b3fed3d7af09154eb8d2f5e4d9e5e5106",
+      "license": "GPL-3.0-or-later",
+      "file": "mesa-host/m4-1.4.21-1-x86_64.pkg.tar.zst"
+    },
+    "meson": {
+      "url": "https://files.pythonhosted.org/packages/57/99/36cd25f9598eef70db97577440a70a360af505f6f01c2338a18d1556079c/meson-1.12.1-py3-none-any.whl",
+      "archive": "meson-1.12.1-py3-none-any.whl",
+      "sha256": "930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02",
+      "license": "Apache-2.0",
+      "file": "mesa-host/meson-1.12.1-py3-none-any.whl"
+    },
+    "mako": {
+      "url": "https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl",
+      "archive": "mako-1.4.3-py3-none-any.whl",
+      "sha256": "723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f",
+      "license": "MIT",
+      "file": "mesa-host/mako-1.4.3-py3-none-any.whl"
+    },
+    "packaging": {
+      "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+      "archive": "packaging-26.4-py3-none-any.whl",
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "file": "mesa-host/packaging-26.4-py3-none-any.whl"
+    },
+    "directx-headers": {
+      "url": "https://codeload.github.com/microsoft/DirectX-Headers/tar.gz/refs/tags/v1.618.1",
+      "archive": "DirectX-Headers-v1.618.1.tar.gz",
+      "sha256": "92b8b06e3dce4e689eb2e1c8545c919d385b141314d30ef5adbad4bfdddf5eb3",
+      "license": "MIT",
+      "tree_root": "DirectX-Headers-1.618.1",
+      "directory": "source/mesa/subprojects/DirectX-Headers-1.0"
+    }
+  },
+  "mesa-windows-x86_64": {
+    "llvm": {
+      "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-llvm-23.1.7-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-x86_64-llvm-23.1.7-1-any.pkg.tar.zst",
+      "sha256": "c12fc493590b31a597204fe0b607d519fdcf1723371783d2c009d8d57e10f2bc",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "file": "mesa-host/mingw-w64-clang-x86_64-llvm-23.1.7-1-any.pkg.tar.zst"
+    },
+    "llvm-libs": {
+      "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-llvm-libs-23.1.7-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-x86_64-llvm-libs-23.1.7-1-any.pkg.tar.zst",
+      "sha256": "0b7fae1f26b286892973d61afa8c36143360b89aad6ae2eeb2cec4b06a015816",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "file": "mesa-host/mingw-w64-clang-x86_64-llvm-libs-23.1.7-1-any.pkg.tar.zst"
+    },
+    "llvm-tools": {
+      "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-llvm-tools-23.1.7-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-x86_64-llvm-tools-23.1.7-1-any.pkg.tar.zst",
+      "sha256": "bb3cc7008c445e777bd81d02f4d0aaaa20ae55088dbc14423c601fa7f7995a0f",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "file": "mesa-host/mingw-w64-clang-x86_64-llvm-tools-23.1.7-1-any.pkg.tar.zst"
+    },
+    "libffi": {
+      "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-libffi-3.8.3-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-x86_64-libffi-3.8.3-1-any.pkg.tar.zst",
+      "sha256": "854c20a5567c631a2b8535e4cadef0a34ac2e7cd01e71dcc3101eec7f915f5ad",
+      "license": "MIT",
+      "file": "mesa-host/mingw-w64-clang-x86_64-libffi-3.8.3-1-any.pkg.tar.zst"
+    },
+    "libxml2": {
+      "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-libxml2-2.15.4-3-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-x86_64-libxml2-2.15.4-3-any.pkg.tar.zst",
+      "sha256": "10fecf310113c94e1c318b54a42647b58d6d9df4cfa5673de56a5a7ad1f7af18",
+      "license": "MIT",
+      "file": "mesa-host/mingw-w64-clang-x86_64-libxml2-2.15.4-3-any.pkg.tar.zst"
+    },
+    "zlib": {
+      "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-zlib-1.4-3-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-x86_64-zlib-1.4-3-any.pkg.tar.zst",
+      "sha256": "7aa94952f051c8fc18af1d0eb893f29935fba83fc9f1a5dc7714e77ad64dac0d",
+      "license": "Zlib",
+      "file": "mesa-host/mingw-w64-clang-x86_64-zlib-1.4-3-any.pkg.tar.zst"
+    },
+    "zstd": {
+      "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-zstd-1.6.0-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-x86_64-zstd-1.6.0-1-any.pkg.tar.zst",
+      "sha256": "2b277df2602e6e862800c261b0bc7fd479b00cc51e20bb2123191536ab10605e",
+      "license": "BSD-3-Clause OR GPL-2.0-only",
+      "file": "mesa-host/mingw-w64-clang-x86_64-zstd-1.6.0-1-any.pkg.tar.zst"
+    },
+    "pkgconf": {
+      "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-pkgconf-1~3.0.11-2-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-x86_64-pkgconf-1~3.0.11-2-any.pkg.tar.zst",
+      "sha256": "5af8f32b46238361d56a9415ca12ef0c3bf8ecdadd42b3da7780deab5d9465e2",
+      "license": "ISC",
+      "file": "mesa-host/mingw-w64-clang-x86_64-pkgconf-1~3.0.11-2-any.pkg.tar.zst"
+    },
+    "libiconv": {
+      "url": "https://repo.msys2.org/mingw/clang64/mingw-w64-clang-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst",
+      "archive": "mingw-w64-clang-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst",
+      "sha256": "8d16ca846553838f36ea4098dc543e0261bc248f77228d6765f3419a2dfd48da",
+      "license": "LGPL-2.1-or-later",
+      "file": "mesa-host/mingw-w64-clang-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst"
+    },
+    "bison": {
+      "url": "https://repo.msys2.org/msys/x86_64/bison-3.8.2-5-x86_64.pkg.tar.zst",
+      "archive": "bison-3.8.2-5-x86_64.pkg.tar.zst",
+      "sha256": "7439ca784a9909e0730a513d3aff15852c3b292ac85053fa2dd7a2a19c1ce04c",
+      "license": "GPL-3.0-or-later",
+      "file": "mesa-host/bison-3.8.2-5-x86_64.pkg.tar.zst"
+    },
+    "flex": {
+      "url": "https://repo.msys2.org/msys/x86_64/flex-2.6.4-5-x86_64.pkg.tar.zst",
+      "archive": "flex-2.6.4-5-x86_64.pkg.tar.zst",
+      "sha256": "ec3b2a07dd472e8715395ef86fa3583f9ba729d531f03a688448fb48d219a1bc",
+      "license": "BSD-2-Clause",
+      "file": "mesa-host/flex-2.6.4-5-x86_64.pkg.tar.zst"
+    },
+    "m4": {
+      "url": "https://repo.msys2.org/msys/x86_64/m4-1.4.21-1-x86_64.pkg.tar.zst",
+      "archive": "m4-1.4.21-1-x86_64.pkg.tar.zst",
+      "sha256": "b561e8871c7599502d9fae7196ee965b3fed3d7af09154eb8d2f5e4d9e5e5106",
+      "license": "GPL-3.0-or-later",
+      "file": "mesa-host/m4-1.4.21-1-x86_64.pkg.tar.zst"
+    },
+    "meson": {
+      "url": "https://files.pythonhosted.org/packages/57/99/36cd25f9598eef70db97577440a70a360af505f6f01c2338a18d1556079c/meson-1.12.1-py3-none-any.whl",
+      "archive": "meson-1.12.1-py3-none-any.whl",
+      "sha256": "930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02",
+      "license": "Apache-2.0",
+      "file": "mesa-host/meson-1.12.1-py3-none-any.whl"
+    },
+    "mako": {
+      "url": "https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl",
+      "archive": "mako-1.4.3-py3-none-any.whl",
+      "sha256": "723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f",
+      "license": "MIT",
+      "file": "mesa-host/mako-1.4.3-py3-none-any.whl"
+    },
+    "markupsafe": {
+      "url": "https://files.pythonhosted.org/packages/80/f0/5792ff768a410f93ee3f84fc19345295ffc352d2c936b424cb37e514714c/markupsafe-3.0.4-cp314-cp314-win_amd64.whl",
+      "archive": "markupsafe-3.0.4-cp314-cp314-win_amd64.whl",
+      "sha256": "c1bc67752d5f21013cfe430df4062441714eab79f65a6a05e01505957e9c35fe",
+      "license": "BSD-3-Clause",
+      "file": "mesa-host/markupsafe-3.0.4-cp314-cp314-win_amd64.whl"
+    },
+    "packaging": {
+      "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+      "archive": "packaging-26.4-py3-none-any.whl",
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "file": "mesa-host/packaging-26.4-py3-none-any.whl"
+    },
+    "pyyaml": {
+      "url": "https://files.pythonhosted.org/packages/b4/b5/e5cf6ca786f8a5b9bd91e01fe8f2113300bc5628fcfdd3ca02d271970824/pyyaml-6.0.4-cp314-cp314-win_amd64.whl",
+      "archive": "pyyaml-6.0.4-cp314-cp314-win_amd64.whl",
+      "sha256": "1d2f08c122727c86f8303bb1dd45159ca1de1f2d68798e671ec46974e321008e",
+      "license": "MIT",
+      "file": "mesa-host/pyyaml-6.0.4-cp314-cp314-win_amd64.whl"
+    },
+    "directx-headers": {
+      "url": "https://codeload.github.com/microsoft/DirectX-Headers/tar.gz/refs/tags/v1.618.1",
+      "archive": "DirectX-Headers-v1.618.1.tar.gz",
+      "sha256": "92b8b06e3dce4e689eb2e1c8545c919d385b141314d30ef5adbad4bfdddf5eb3",
+      "license": "MIT",
+      "tree_root": "DirectX-Headers-1.618.1",
+      "directory": "source/mesa/subprojects/DirectX-Headers-1.0"
+    }
+  },
+  "windows-host-libraries": {
+    "libxml2": {
+      "url": "https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz",
+      "archive": "libxml2-2.15.4.tar.xz",
+      "sha256": "98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821",
+      "license": "MIT",
+      "tree_root": "libxml2-2.15.4",
+      "directory": "host-libraries/libxml2"
     }
   },
   "macos": {

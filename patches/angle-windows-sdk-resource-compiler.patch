@@ -1,0 +1,17 @@
+Compile Windows resources with the SDK selected by the build environment.
+
+--- a/toolchain/win/tool_wrapper.py
++++ b/toolchain/win/tool_wrapper.py
+@@ -112,9 +112,7 @@
+     """Converts .rc files to .res files."""
+     env = self._GetEnv(arch)
+-    args = list(args)
+-    rcpy_args = args[:]
+-    rcpy_args[0:1] = [sys.executable, os.path.join(BASE_DIR, 'rc', 'rc.py')]
+-    rcpy_args.append('/showIncludes')
+-    return subprocess.call(rcpy_args, env=env)
++    args = ['/I' + arg[len('-imsvc'):] if arg.startswith('-imsvc') else arg
++            for arg in args]
++    return subprocess.call(args, env=env)
+ 
+   def ExecActionWrapper(self, arch, rspfile, *dirname):

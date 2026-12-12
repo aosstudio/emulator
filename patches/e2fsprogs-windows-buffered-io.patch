@@ -1,0 +1,38 @@
+Keep normal buffering when the Windows SDK does not expose O_DIRECT.
+Unbuffered I/O rejects the ordinary buffers passed by the filesystem formatter.
+Set the large-file macros before the Windows headers can define struct stat.
+Related Android Platform Tools issue https://issuetracker.google.com/issues/366412384
+
+--- a/lib/ext2fs/windows_io.c
++++ b/lib/ext2fs/windows_io.c
+@@ -12,10 +12,6 @@
+  * %End-Header%
+  */
+ 
+-#include <windows.h>
+-#include <winioctl.h>
+-#include <io.h>
+-
+ #if !defined(__FreeBSD__) && !defined(__NetBSD__) && !defined(__OpenBSD__)
+ #define _XOPEN_SOURCE 600
+ #define _DARWIN_C_SOURCE
+@@ -31,6 +27,10 @@
+ #endif
+ #endif
+ 
++#include <windows.h>
++#include <winioctl.h>
++#include <io.h>
++
+ #include "config.h"
+ #include <stdio.h>
+ #include <string.h>
+@@ -574,7 +574,7 @@
+ #if defined(O_DIRECT)
+ 	(open_flags & O_DIRECT) ? (FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH) : FILE_ATTRIBUTE_NORMAL;
+ #else
+-	FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH;
++	FILE_ATTRIBUTE_NORMAL;
+ #endif
+ 
+ 	data->handle = CreateFile(data->cf_device, desired_access, share_mode, NULL, OPEN_EXISTING,

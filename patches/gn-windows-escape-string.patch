@@ -1,0 +1,12 @@
+Include the standard header that declares the value returned by EscapeString.
+
+--- a/src/gn/escape.h
++++ b/src/gn/escape.h
+@@ -5,6 +5,7 @@
+ #ifndef TOOLS_GN_ESCAPE_H_
+ #define TOOLS_GN_ESCAPE_H_
+ 
+ #include <iosfwd>
++#include <string>
+ #include <string_view>
+ 

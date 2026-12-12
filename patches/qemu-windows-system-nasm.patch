@@ -1,0 +1,18 @@
+Use the provisioned NASM assembler and COFF objects in the Windows build.
+
+--- a/android/build/cmake/android.cmake
++++ b/android/build/cmake/android.cmake
+@@ -274,8 +274,13 @@
+                         "${multiValueArgs}" ${ARGN})
+ 
+   # Configure nasm
++  if(WINDOWS)
++    find_program(nasm_EXECUTABLE NAMES nasm REQUIRED)
++    set(ANDROID_ASM_TYPE win64)
++  else()
+   android_compile_for_host(
+     nasm ${ANDROID_QEMU2_TOP_DIR}/android/third_party/nasm nasm_EXECUTABLE)
++  endif()
+ 
+   # Setup the includes.
+   set(LIBNAME ${android_nasm_compile_TARGET})

@@ -1,0 +1,47 @@
+Use the native e2fsprogs built for this Windows target.
+
+https://issuetracker.google.com/issues/366412384
+
+--- a/android/build/cmake/config/emu-e2fsprogs-config.cmake
++++ b/android/build/cmake/config/emu-e2fsprogs-config.cmake
+@@ -9,14 +9,9 @@
+ # "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ # specific language governing permissions and limitations under the License.
+ 
+-set(TARGET_TAG ${ANDROID_TARGET_TAG})
+-if(ANDROID_TARGET_TAG MATCHES "windows.*")
+-  set(TARGET_TAG "windows-x86")
+-endif()
+-
+ get_filename_component(
+   PREBUILT_ROOT
+-  "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/e2fsprogs/${TARGET_TAG}"
++  "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/e2fsprogs/${ANDROID_TARGET_TAG}"
+   ABSOLUTE)
+ 
+ # binplace in bin64
+@@ -24,15 +19,6 @@
+ 
+ if(WINDOWS)
+   set(E2FSPROGS_FILES
+-      cygblkid-1.dll
+-      cygcom_err-2.dll
+-      cyge2p-2.dll
+-      cygext2fs-2.dll
+-      cyggcc_s-1.dll
+-      cygiconv-2.dll
+-      cygintl-8.dll
+-      cyguuid-1.dll
+-      cygwin1.dll
+       e2fsck.exe
+       resize2fs.exe
+       tune2fs.exe)
+@@ -41,7 +27,7 @@
+     TARGET E2FSPROGS_DEPENDENCIES
+     LIBNAME e2fs
+     EXECUTABLES tune2fs.exe resize2fs.exe e2fsck.exe
+-    URL "https://android.googlesource.com/platform/prebuilts/android-emulator-build/archive/+/refs/heads/emu-master-dev/e2fsprogs-1.42.13-patches.tar.xz"
++    URL "https://android.googlesource.com/platform/external/e2fsprogs/+/3eb17241db7cd4408cc1bce9d25b602465ace8ff"
+     SPDX "GPL-2.0-only"
+     LICENSE "http://www.linfo.org/e2fsprogs.html"
+     LOCAL "${ANDROID_QEMU2_TOP_DIR}/LICENSES/LICENSE.E2FS")

@@ -9,19 +9,26 @@ graphics_components := graphics-angle graphics-swiftshader-gles graphics-swiftsh
 ifneq ($(shell uname -s),Darwin)
 graphics_components += graphics-mesa
 endif
+ifneq ($(filter MSYS% MINGW% UCRT%,$(shell uname -s)),)
+host_components := windows-host-libraries
+endif
 
-.PHONY: check build qt netsim graphics $(graphics_components) firmware package verify package-name
+.PHONY: check build qt netsim graphics $(graphics_components) $(host_components) firmware package verify package-name
 
 check: check-scripts
 	shellcheck ci/*.sh
 	shellcheck -s sh tests/init
 
-build: qt netsim graphics firmware
+build: qt netsim graphics $(host_components) firmware
 	$(MAKE) package
 
 graphics: $(graphics_components)
 
-qt netsim $(graphics_components) firmware package:
+ifneq ($(host_components),)
+graphics-mesa: graphics-vulkan
+endif
+
+qt netsim $(graphics_components) $(host_components) firmware package:
 	bash scripts/component.sh $@
 
 verify:

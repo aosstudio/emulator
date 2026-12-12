@@ -56,6 +56,9 @@ else
     patch -t -p1 -d "$qemu" < patches/qemu-wayland-presentation.patch
     patch -t -p1 -d "$src/hardware/google/gfxstream" < patches/gfxstream-check-dmabuf-export.patch
 fi
+if [[ $EMU_HOST == *-windows ]]; then
+    exec bash scripts/build-package-windows.sh
+fi
 if [[ $EMU_ARCH == aarch64 ]]; then
     patch -t -p1 -d "$qemu" < patches/qemu-camera-dimension-casts.patch
     if [[ $EMU_HOST != *-macos ]]; then

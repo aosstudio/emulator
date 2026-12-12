@@ -1,0 +1,14 @@
+Leave the optional Windows SDK debugger DLLs to applications that symbolize crash stacks.
+
+https://github.com/microsoft/vcpkg/issues/36716
+
+--- a/vs_toolchain.py
++++ b/vs_toolchain.py
+@@ -409,7 +409,6 @@
+   _CopyRuntime(target_dir, runtime_dir, target_cpu, debug=False)
+   if configuration == 'Debug':
+     _CopyRuntime(target_dir, runtime_dir, target_cpu, debug=True)
+-  _CopyDebugger(target_dir, target_cpu)
+ 
+ 
+ def _CopyDebugger(target_dir, target_cpu):

@@ -1,0 +1,1962 @@
+Build the Android Emulator for Windows ARM64 and boot with WHPX.
+
+https://issuetracker.google.com/issues/386749845
+https://github.com/qemu/qemu/commit/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -16,7 +16,7 @@
+ cmake_policy(SET CMP0079 NEW)
+ 
+ # Let's setup a compiler cache.
+-if(NOT WINDOWS_MSVC_X86_64 AND OPTION_CCACHE)
++if(NOT WINDOWS_MSVC AND OPTION_CCACHE)
+   set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE "${OPTION_CCACHE}")
+   message(STATUS "Using ${OPTION_CCACHE} as a compiler cache.")
+ endif()
+@@ -45,7 +45,7 @@
+   toolchain_configure_tags(${TAG})
+ endif()
+ 
+-if(ANDROID_TARGET_TAG STREQUAL "darwin-aarch64")
++if(ANDROID_TARGET_TAG MATCHES "^(darwin|windows_msvc)-aarch64$")
+   set(BUILDING_FOR_AARCH64 TRUE)
+ elseif(LINUX_AARCH64)
+   set(BUILDING_FOR_AARCH64 TRUE)
+@@ -193,7 +193,7 @@
+ 
+ # Enable C++17 in C++ (Note, cmake does not set the proper flags when using
+ # CXX_STANDARD) with our custom clang.
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   add_cxx_flag("-std:c++17")
+ else()
+   add_cxx_flag("-std=c++17")
+@@ -282,7 +282,7 @@
+ 
+ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+   add_definitions("-DANDROID_DEBUG")
+-  if(NOT WINDOWS_MSVC_X86_64)
++  if(NOT WINDOWS_MSVC)
+     add_c_flag("-O0 -g3")
+   else()
+     add_c_flag("-Zi -Od")
+@@ -296,7 +296,7 @@
+     if(OPTION_ASAN STREQUAL "thread" AND OPTION_COVERAGE_IN_DEBUG)
+       message(FATAL_ERROR "You cannot run tsan with code coverage enabled.")
+     endif()
+-    if(NOT WINDOWS_MSVC_X86_64 AND OPTION_COVERAGE_IN_DEBUG)
++    if(NOT WINDOWS_MSVC AND OPTION_COVERAGE_IN_DEBUG)
+       message("Enabling code coverage")
+       # Build an instrumented version of the code  that generates coverage
+       # mapping to enable code coverage analysis
+@@ -311,7 +311,7 @@
+ else()
+   set(CMAKE_INSTALL_DO_STRIP TRUE)
+   add_definitions("-DNDEBUG=1")
+-  if(WINDOWS_MSVC_X86_64)
++  if(WINDOWS_MSVC)
+     # clang-cl takes msvc based parameters, so -O3 is a nop
+     add_c_flag("-O2")
+   else()
+@@ -334,7 +334,7 @@
+ elseif(LINUX_AARCH64)
+   set(ANDROID_NASM_TYPE elf64)
+   add_c_flag("-fpermissive")
+-elseif(WINDOWS_MSVC_X86_64)
++elseif(WINDOWS_MSVC)
+   # And the asm type if we are compiling with yasm
+   set(ANDROID_NASM_TYPE win64)
+   set(CMAKE_SHARED_LIBRARY_PREFIX "lib")
+@@ -349,7 +349,7 @@
+ endif()
+ 
+ # Note that clang in windows act as a drop in replacement for cl
+-if(NOT WINDOWS_MSVC_X86_64 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
++if(NOT WINDOWS_MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+   add_definitions("-D__STDC_CONSTANT_MACROS" "-D_LIBCPP_VERSION=__GLIBCPP__" "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST")
+ 
+   # If macro expansion goes wrong, we like to see why
+@@ -365,7 +365,7 @@
+ 
+ endif()
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   add_c_flag("-MD")
+   # b/141774858 to track turning them back on again.
+   add_c_flag("-Wno-everything")
+@@ -403,7 +403,7 @@
+     add_definitions("-D_LIBCPP_ENABLE_THREAD_SAFETY_ANNOTATIONS")
+ endif()
+ 
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   add_c_flag("-g")
+ endif()
+ 
+@@ -415,7 +415,7 @@
+ # being linked contain exceptions. If an exception propagates into a function
+ # that has been compiled without exceptions support, then the program
+ # terminates.
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   add_cxx_flag("-fno-exceptions")
+ endif()
+ add_cxx_flag("-Wno-invalid-offsetof")
+@@ -463,7 +463,7 @@
+ 
+ # Toolchain file can get loaded multiple times, resulting in this variable being
+ # overwritten on native windows.
+-if(MSVC AND WINDOWS_MSVC_X86_64)
++if(MSVC AND WINDOWS_MSVC)
+   set(CMAKE_SHARED_LIBRARY_PREFIX "lib")
+ endif()
+ 
+@@ -546,14 +546,14 @@
+     LICENSE "https://chromium.googlesource.com/angle/angle/LICENSE"
+     LOCAL "${ANDROID_QEMU2_TOP_DIR}/LICENSES/LICENSE.ANGLE")
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   set(ANGLE_RENDERER_DEPENDENCIES
+       "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/${ANDROID_TARGET_OS_FLAVOR}-${ANDROID_TARGET_ARCH}/lib/libEGL${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/libEGL${CMAKE_SHARED_LIBRARY_SUFFIX}"
+       "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/${ANDROID_TARGET_OS_FLAVOR}-${ANDROID_TARGET_ARCH}/lib/libGLESv2${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/libGLESv2${CMAKE_SHARED_LIBRARY_SUFFIX}"
+-      "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/windows-x86_64/lib/d3dcompiler_47${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/d3dcompiler_47${CMAKE_SHARED_LIBRARY_SUFFIX}"
+-      "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/windows-x86_64/lib/vk_swiftshader${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/vk_swiftshader${CMAKE_SHARED_LIBRARY_SUFFIX}"
+-      "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/windows-x86_64/lib/vk_swiftshader_icd.json>lib64/gles_angle/vk_swiftshader_icd.json"
+-      "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/windows-x86_64/lib/vulkan-1${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/vulkan-1${CMAKE_SHARED_LIBRARY_SUFFIX}"
++      "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/windows-${ANDROID_TARGET_ARCH}/lib/d3dcompiler_47${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/d3dcompiler_47${CMAKE_SHARED_LIBRARY_SUFFIX}"
++      "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/windows-${ANDROID_TARGET_ARCH}/lib/vk_swiftshader${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/vk_swiftshader${CMAKE_SHARED_LIBRARY_SUFFIX}"
++      "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/windows-${ANDROID_TARGET_ARCH}/lib/vk_swiftshader_icd.json>lib64/gles_angle/vk_swiftshader_icd.json"
++      "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/ANGLE/windows-${ANDROID_TARGET_ARCH}/lib/vulkan-1${CMAKE_SHARED_LIBRARY_SUFFIX}>lib64/gles_angle/vulkan-1${CMAKE_SHARED_LIBRARY_SUFFIX}"
+   )
+   # Angle executables licensing information.
+   android_license(
+@@ -693,7 +693,7 @@
+   INTERFACE "-Werror=implicit-function-declaration" "-Wno-unused-function"
+             "-Wno-address-of-packed-member" "-Wno-shift-negative-value")
+ 
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   target_compile_options(
+     android-qemu-deps
+     INTERFACE # Do not allow the compiler to assume the strictest aliasing rules
+@@ -792,7 +792,7 @@
+     "hw/i386/acpi-build.c;${ANDROID_QEMU_COMMON_DEVICES}")
+ android_target_compile_options(
+   android-qemu-deps
+-  windows_msvc-x86_64
++  windows
+   INTERFACE
+   "-Wno-sometimes-uninitialized"
+   "-Wno-return-type"
+@@ -805,7 +805,6 @@
+   "-Wno-address-of"
+   "-Wno-gnu-variable-sized-type-not-at-end"
+   # "-mms-bitfields" # We are using clang-cl so this is not needed
+-  "-mcx16"
+   "-Wno-implicit-int-float-conversion"
+   "-Wno-reorder-init-list")
+ 
+@@ -866,7 +865,7 @@
+                               "-framework CoreAudio" "-framework AudioToolbox")
+ android_target_link_libraries(android-qemu-deps darwin-aarch64 INTERFACE
+                               "-framework CoreAudio" "-framework AudioToolbox")
+-android_target_link_libraries(android-qemu-deps windows_msvc-x86_64 INTERFACE
++android_target_link_libraries(android-qemu-deps windows INTERFACE
+                               android-emu-base)
+ 
+ if(LINUX_AARCH64)
+@@ -898,7 +897,15 @@
+             "${ANDROID_AUTOGEN}/asm" WORKING_DIRECTORY ${ANDROID_QEMU2_TOP_DIR})
+ endif()
+ 
+-include(cmake-main.${ANDROID_TARGET_TAG}.inc)
++if(ANDROID_TARGET_TAG STREQUAL "windows_msvc-aarch64")
++  include(cmake-main.windows_msvc-x86_64.inc)
++  list(REMOVE_ITEM qemu-system-aarch64_sources accel/stubs/whpx-stub.c)
++  list(APPEND qemu-system-aarch64_sources target/arm/whpx-arm64.c)
++  set(ANDROID_QEMU_arm_DEVICES_windows_msvc-aarch64 "${ANDROID_QEMU_ARM_DEVICES}")
++  target_link_libraries(android-qemu-deps INTERFACE WinHvPlatform "${AOS_WINDOWS_ARM64_BUILTINS}")
++else()
++  include(cmake-main.${ANDROID_TARGET_TAG}.inc)
++endif()
+ 
+ android_add_library(
+   TARGET libqemu2-util
+@@ -1056,3 +1063,4 @@
+ # Construct licenses for all targets, this should always be the last thing we
+ # do.
+ finalize_all_licenses()
++
+--- a/android-qemu2-glue/config/target-arm64/config-target.h
++++ b/android-qemu2-glue/config/target-arm64/config-target.h
+@@ -9,6 +9,8 @@
+ #if HOST_AARCH64
+ #ifdef __APPLE__
+ #define CONFIG_HVF 1
++#elif defined(_WIN32)
++#define CONFIG_WHPX 1
+ #else
+ #define CONFIG_KVM 1
+ #endif
+--- /dev/null
++++ b/android-qemu2-glue/config/windows_msvc-aarch64/config-host.h
+@@ -0,0 +1,48 @@
++/* Automatically generated by create_config - do not modify */
++#define CONFIG_QEMU_CONFDIR ""
++#define CONFIG_QEMU_DATADIR ""
++#define CONFIG_QEMU_FIRMWAREPATH ""
++#define CONFIG_QEMU_DOCDIR ""
++#define CONFIG_QEMU_MODDIR ""
++#define CONFIG_QEMU_HELPERDIR ""
++#define CONFIG_QEMU_LOCALEDIR ""
++#define HOST_AARCH64 1
++#define CONFIG_WIN32 1
++#define CONFIG_FILEVERSION 2,12,0,0
++#define CONFIG_PRODUCTVERSION 2,12,0,0
++#define CONFIG_SLIRP 1
++#define CONFIG_SMBD_COMMAND "/usr/sbin/smbd"
++#define CONFIG_AUDIO_DRIVERS \
++    "winaudio",\
++    "dsound",\
++
++#define CONFIG_AUDIO_WINAUDIO 1
++#define CONFIG_AUDIO_DSOUND 1
++#define CONFIG_AUDIO_WIN_INT 1
++#define CONFIG_BDRV_RW_WHITELIST\
++    NULL
++#define CONFIG_BDRV_RO_WHITELIST\
++    NULL
++#define CONFIG_VNC 1
++#define QEMU_VERSION "2.12.0"
++#define QEMU_VERSION_MAJOR 2
++#define QEMU_VERSION_MINOR 12
++#define QEMU_VERSION_MICRO 0
++#define CONFIG_SDL m
++#define CONFIG_SDLABI 2.0
++#define CONFIG_HAS_GLIB_SUBPROCESS_TESTS 1
++#define CONFIG_TLS_PRIORITY "NORMAL"
++#define CONFIG_FDT 1
++#define CONFIG_TCG 1
++#define CONFIG_QOM_CAST_DEBUG 1
++#define CONFIG_COROUTINE_BACKEND win32
++#define CONFIG_COROUTINE_POOL 1
++#define CONFIG_PRAGMA_DIAGNOSTIC_AVAILABLE 1
++#define CONFIG_VECTOR16 1
++#define CONFIG_LIVE_BLOCK_MIGRATION 1
++#define CONFIG_TPM 1
++#define CONFIG_TRACE_NOP 1
++#define CONFIG_TRACE_FILE trace
++#define CONFIG_REPLICATION 1
++#define CONFIG_STATIC_ASSERT 1
++#define HOST_DSOSUF ".dll"
+--- a/android-qemu2-glue/main.cpp
++++ b/android-qemu2-glue/main.cpp
+@@ -228,7 +228,7 @@
+ #ifdef TARGET_ARM64
+         "arm64",
+         "aarch64",
+-#if defined(__aarch64__)
++#if defined(__aarch64__) && !defined(_WIN32)
+ #ifdef __APPLE__
+         "cortex-a53",
+ #else   // __APPLE__
+@@ -2003,6 +2003,12 @@
+         args.add("-restart-when-stalled");
+ 
+     bool badSnapshots = false;
++#if defined(_WIN32) && (defined(__aarch64__) || defined(_M_ARM64))
++    // The WHPX ARM64 backend cannot serialize the virtual GIC.
++    opts->no_snapshot_load = true;
++    opts->no_snapshot_save = true;
++    badSnapshots = true;
++#endif
+ 
+     // Check situations where snapshots should be turned off
+     {
+@@ -2700,7 +2706,21 @@
+ 
+     AFREE(accel_status);
+ #else   // !TARGET_X86_64 && !TARGET_I386
+-#if defined(__aarch64__)
++#if defined(_WIN32) && (defined(__aarch64__) || defined(_M_ARM64))
++    char* accel_status = nullptr;
++    CpuAccelMode accel_mode = ACCEL_AUTO;
++    const bool accel_ok = handleCpuAcceleration(opts, avd, &accel_mode, &accel_status);
++    if (!accel_ok || accel_mode == ACCEL_OFF ||
++        androidCpuAcceleration_getAccelerator() != ANDROID_CPU_ACCELERATOR_WHPX) {
++        android_panic("Windows ARM64 requires WHPX hardware acceleration. %s",
++                      accel_status ? accel_status : "");
++        AFREE(accel_status);
++        return 1;
++    }
++    AFREE(accel_status);
++    args.add2("-machine", "type=virt,gic-version=3,its=off");
++    args.add("-enable-whpx");
++#elif defined(__aarch64__)
+     args.add2("-machine", "type=virt");
+     char* accel_status = NULL;
+     CpuAccelMode accel_mode = ACCEL_AUTO;
+--- a/android/CMakeLists.txt
++++ b/android/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   add_subdirectory(msvc-posix-compat)
+ endif()
+ add_subdirectory(third_party)
+--- a/android/android-emu-base/CMakeLists.txt
++++ b/android/android-emu-base/CMakeLists.txt
+@@ -114,7 +114,7 @@
+ 
+ target_compile_definitions(android-emu-base PRIVATE __STDC_LIMIT_MACROS=1 __STDC_FORMAT_MACROS=1)
+ # Windows-msvc specific dependencies. Need these for posix support.
+-android_target_link_libraries(android-emu-base windows_msvc-x86_64
++android_target_link_libraries(android-emu-base windows
+                               PUBLIC dirent-win32)
+ 
+ # Anyone who takes a dependency gets to use our header files.
+--- a/android/android-emu/android-emu.cmake
++++ b/android/android-emu/android-emu.cmake
+@@ -413,7 +413,7 @@
+           -Wno-deprecated-declarations)
+ 
+ android_target_compile_options(
+-  android-emu windows_msvc-x86_64
++  android-emu windows
+   PRIVATE -Wno-unused-private-field -Wno-reorder -Wno-missing-braces
+           -Wno-pessimizing-move -Wno-unused-lambda-capture)
+ 
+@@ -595,7 +595,7 @@
+           -Wno-incomplete-implementation -Wno-missing-selector-name
+           -Wno-incompatible-pointer-types)
+ android_target_compile_options(
+-  android-emu-shared windows_msvc-x86_64
++  android-emu-shared windows
+   PRIVATE -Wno-unused-private-field -Wno-reorder -Wno-unused-lambda-capture)
+ # Definitions needed to compile our deps as static
+ target_compile_definitions(android-emu-shared PUBLIC ${CURL_DEFINITIONS}
+@@ -630,7 +630,7 @@
+       android/emulation/testing/MockAndroidEmulatorWindowAgent.cpp
+       android/emulation/testing/MockAndroidMultiDisplayAgent.cpp
+       android/emulation/testing/MockAndroidVmOperations.cpp)
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   target_compile_options(android-emu-test-launcher
+                          PRIVATE -O0 -Wno-invalid-constexpr)
+ endif()
+--- a/android/android-emugl/shared/emugl/common/CMakeLists.txt
++++ b/android/android-emugl/shared/emugl/common/CMakeLists.txt
+@@ -9,7 +9,7 @@
+       vm_operations.cpp
+       window_operations.cpp)
+ 
+-android_target_compile_definitions(emugl_common windows_msvc-x86_64
++android_target_compile_definitions(emugl_common windows
+                                    PRIVATE "-DBUILDING_EMUGL_COMMON_SHARED")
+ target_compile_options(emugl_common PRIVATE -fvisibility=default)
+ target_link_libraries(emugl_common PRIVATE emugl_base)
+@@ -26,7 +26,7 @@
+ 
+ android_add_library(TARGET emugl_test_shared_library SHARED LICENSE Apache-2.0
+                     SRC testing/test_shared_library.cpp)
+-android_target_compile_definitions(emugl_test_shared_library windows_msvc-x86_64
++android_target_compile_definitions(emugl_test_shared_library windows
+                                    PRIVATE "-DBUILDING_EMUGL_COMMON_SHARED")
+ 
+ android_add_test(
+--- a/android/android-grpc/interceptors/CMakeLists.txt
++++ b/android/android-grpc/interceptors/CMakeLists.txt
+@@ -12,7 +12,7 @@
+ target_include_directories(android-grpc-interceptors PRIVATE src PUBLIC include)
+ target_compile_options(android-grpc-interceptors PUBLIC -Wno-extern-c-compat)
+ 
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   android_add_test(
+     TARGET android-grpc-interceptors_unittest SOURCE_DIR test
+     SRC android/emulation/control/interceptor/LoggingInterceptor_unittest.cpp
+--- a/android/android-grpc/services/waterfall/CMakeLists.txt
++++ b/android/android-grpc/services/waterfall/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ # Waterfall is not supported on windows.
+ # The protobuf service definitions contain
+ # stdout/stderr, which the compiler cannot handle
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   android_grpc_service_lib(
+     TARGET waterfall-service SOURCE_DIR ${AEMU_PROTO_DIR}/services/waterfall
+     SOURCES control_socket.proto waterfall.proto)
+--- a/android/android-grpc/services/waterfall/server/CMakeLists.txt
++++ b/android/android-grpc/services/waterfall/server/CMakeLists.txt
+@@ -10,7 +10,7 @@
+         android/emulation/control/waterfall/WaterfallService.cpp
+   DEPS grpc++)
+ 
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   target_link_libraries(
+     android-waterfall-server-impl
+     PUBLIC waterfall-service
+--- a/android/android-ui/CMakeLists.txt
++++ b/android/android-ui/CMakeLists.txt
+@@ -26,7 +26,7 @@
+     message(FATAL_ERROR "${ext_TARGET} is shared, currently not supported.")
+     android_add_library(TARGET ${ext_TARGET} SHARED LICENSE Apache-2.0
+                         SOURCE_DIR src SRC ${ext_SRC})
+-    if(WINDOWS_MSVC_X86_64)
++    if(WINDOWS_MSVC)
+       target_compile_definitions(${ext_TARGET} PUBLIC ${ext_DLLENABLE}
+                                  PRIVATE ${ext_DLLEXPORT})
+     endif()
+@@ -122,12 +122,12 @@
+     aemu-ui-qt_unittests PRIVATE aemu-ui-qt android-emu aemu-common
+                                  aemu-recording gmock_main)
+ 
+-  android_target_link_libraries(aemu-ui-qt_unittests windows_msvc-x86_64
++  android_target_link_libraries(aemu-ui-qt_unittests windows
+                                 PUBLIC dirent-win32)
+ 
+ endif()
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   # Qt in windows will call main from win-main v.s. calling qt_main. we have to
+   # make a separate launch library to make sure that we do not end up with
+   # duplicate main symbols when linking aemu-ui-qt (it used to work do to a
+--- a/android/android-ui/apps/fishtank/CMakeLists.txt
++++ b/android/android-ui/apps/fishtank/CMakeLists.txt
+@@ -113,7 +113,7 @@
+           zlib
+           ui::widgets)
+ 
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   # On Linux and macOS, we avoid direct linking of SwiftShader libraries
+   # because some prebuilts have malformed symbol tables that cause LLD to
+   # fail. Instead, we rely on RPATH-based resolution at runtime. This avoids
+@@ -144,7 +144,7 @@
+ # We handle both in one function to ensure the correct order on macOS:
+ # Stripping must happen BEFORE signing, or the signature will be invalidated.
+ function(fishtank_post_install FNAME)
+-  if(NOT WINDOWS_MSVC_X86_64)
++  if(NOT WINDOWS_MSVC)
+     # 1. Strip the binary if requested
+     install(
+       CODE "if(CMAKE_INSTALL_DO_STRIP AND OPTION_FISHTANK_STRIP)
+@@ -190,7 +190,7 @@
+       get_filename_component(DST_DIR ${DST} DIRECTORY)
+       get_filename_component(DST_NAME ${DST} NAME)
+       get_filename_component(REAL_SRC ${SRC} REALPATH)
+-      if(WINDOWS_MSVC_X86_64)
++      if(WINDOWS_MSVC)
+         # On Windows, we typically flatten DLLs to the root so the OS loader
+         # can find them. We identify these because they are usually mapped
+         # to lib64/. However, some dependencies (like SwiftShader or Angle)
+@@ -230,7 +230,7 @@
+       endif()
+     elseif(TARGET ${dep})
+       # Handle CMake targets
+-      if(WINDOWS_MSVC_X86_64)
++      if(WINDOWS_MSVC)
+         install(
+           FILES $<TARGET_FILE:${dep}>
+           DESTINATION fishtank
+@@ -285,7 +285,7 @@
+                               ${ANGLE_DEPENDENCIES}
+                               ${SWIFTSHADER_DEPENDENCIES})
+ 
+-  if(WINDOWS_MSVC_X86_64)
++  if(WINDOWS_MSVC)
+     # Include MSVC runtime dependencies
+     prebuilt(MSVC)
+     foreach(dep ${MSVC_DEPENDENCIES})
+@@ -329,7 +329,7 @@
+     list(GET SRC_DST 0 SRC)
+     list(GET SRC_DST 1 DST)
+     get_filename_component(DST_DIR ${DST} DIRECTORY)
+-    if(WINDOWS_MSVC_X86_64)
++    if(WINDOWS_MSVC)
+       # On Windows, the DLLs must be next to the executable.
+       # Plugins and resources can stay in their subdirectories,
+       # but core DLLs like Qt6Core must be findable by the OS loader.
+--- a/android/android-ui/modules/aemu-ui-qt/CMakeLists.txt
++++ b/android/android-ui/modules/aemu-ui-qt/CMakeLists.txt
+@@ -117,7 +117,7 @@
+   target_link_libraries(aemu-ui-qt PRIVATE "-framework Carbon")
+ endif()
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   target_sources(
+     aemu-ui-qt PRIVATE src/android/skin/qt/windows-native-window.cpp
+                        src/android/skin/qt/windows-native-window.h)
+--- a/android/build/cmake/android.cmake
++++ b/android/build/cmake/android.cmake
+@@ -34,6 +34,7 @@
+   set(VALID_TARGETS
+       windows
+       windows_msvc-x86_64
++      windows_msvc-aarch64
+       linux
+       linux-x86_64
+       linux-aarch64
+@@ -207,7 +208,7 @@
+   android_compile_for_host(m4 ${ANDROID_QEMU2_TOP_DIR}/android/third_party/m4
+                            m4_EXECUTABLE)
+ 
+-  if(MSVC AND WINDOWS_MSVC_X86_64)
++  if(MSVC AND WINDOWS_MSVC)
+     set(PKG_DIR "set BISON_PKGDATADIR=${BISON_DIR}/data &")
+   else()
+     set(PKG_DIR "BISON_PKGDATADIR=${BISON_DIR}/data")
+@@ -344,7 +345,7 @@
+     target_link_libraries(${lnk_TARGET} PRIVATE ${lnk_PRIVATE}
+                           PUBLIC ${lnk_PUBLIC})
+ 
+-  elseif(WINDOWS_MSVC_X86_64 AND (lnk_MSVC OR lnk_WINDOWS))
++  elseif(WINDOWS_MSVC AND (lnk_MSVC OR lnk_WINDOWS))
+     target_link_libraries(${lnk_TARGET} PRIVATE ${lnk_PRIVATE}
+                           PUBLIC ${lnk_PUBLIC})
+ 
+@@ -444,8 +445,8 @@
+ # ``SRC``    List of source files to be compiled, part of every target.
+ # ``LINUX``      LINUX_X86_64 only sources.
+ # ``DARWIN``     DARWIN_X86_64 only sources.
+-# ``WINDOWS``    WINDOWS_MSVC_X86_64 only sources.
+-# ``MSVC``       WINDOWS_MSVC_X86_64 only sources.
++# ``WINDOWS``    WINDOWS_MSVC only sources.
++# ``MSVC``       WINDOWS_MSVC only sources.
+ # ``URL``        URL where the source code can be found.
+ # ``REPO``       Internal location where the, where the notice can be found.
+ #  `LICENSE``    SPDX License identifier.
+@@ -482,7 +483,7 @@
+     list(APPEND src ${build_LINUX} ${build_POSIX})
+   elseif((DARWIN_X86_64 OR DARWIN_AARCH64) AND (build_DARWIN OR build_POSIX))
+     list(APPEND src ${build_DARWIN} ${build_POSIX})
+-  elseif(WINDOWS_MSVC_X86_64 AND (build_MSVC OR build_WINDOWS))
++  elseif(WINDOWS_MSVC AND (build_MSVC OR build_WINDOWS))
+     list(APPEND src ${build_MSVC} ${build_WINDOWS})
+   endif()
+ 
+@@ -593,8 +594,8 @@
+ # ``SRC``     List of source files to be compiled, part of every target.
+ # ``LINUX``   List of source files to be compiled if the current target is LINUX_X86_64
+ # ``DARWIN``  List of source files to be compiled if the current target is DARWIN_X86_64
+-# ``WINDOWS`` List of source files to be compiled if the current target is WINDOWS_MSVC_X86_64
+-# ``MSVC``    List of source files to be compiled if the current target is  WINDOWS_MSVC_X86_64
++# ``WINDOWS`` List of source files to be compiled if the current target is WINDOWS_MSVC
++# ``MSVC``    List of source files to be compiled if the current target is  WINDOWS_MSVC
+ # ``URL``     URL where the source code can be found.
+ # ``REPO``    Internal location where the, where the notice can be found.
+ # ``LICENSE`` SPDX License identifier.
+@@ -609,7 +610,7 @@
+                         "${multiValueArgs}" ${ARGN})
+ 
+   # Check if this is a bazel target, if so, we will compile it with
+-  if(OPTION_BAZEL AND DEFINED build_BAZEL AND NOT WINDOWS_MSVC_X86_64
++  if(OPTION_BAZEL AND DEFINED build_BAZEL AND NOT WINDOWS_MSVC
+      AND NOT LINUX_AARCH64)
+     android_add_bazel_lib(TARGET ${build_TARGET} BAZEL ${build_BAZEL} INCLUDE
+                           ${build_INCLUDES})
+@@ -636,7 +637,7 @@
+ 
+   target_sources(${build_TARGET} PRIVATE ${REGISTERED_SRC})
+   target_link_libraries(${build_TARGET} PRIVATE ${build_DEPS})
+-  if(WINDOWS_MSVC_X86_64 AND NOT ${build_TARGET} STREQUAL "msvc-posix-compat")
++  if(WINDOWS_MSVC AND NOT ${build_TARGET} STREQUAL "msvc-posix-compat")
+     target_link_libraries(${build_TARGET} PRIVATE msvc-posix-compat)
+   endif()
+   android_clang_tidy(${build_TARGET})
+@@ -653,7 +654,7 @@
+         ${build_TARGET} PROPERTIES RUNTIME_OUTPUT_DIRECTORY
+                                    ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
+     endif()
+-    if(CROSSCOMPILE AND WINDOWS_MSVC_X86_64)
++    if(CROSSCOMPILE AND WINDOWS_MSVC)
+       # For windows-msvc build (on linux), this generates a dll and a lib
+       # (import library) file. The files are being placed at
+       # ${CMAKE_RUNTIME_OUTPUT_DIRECTORY} which is correct for the dll, but the
+@@ -882,7 +883,7 @@
+     "QT_QPA_PLATFORM_PLUGIN_PATH=${CMAKE_BINARY_DIR}/lib64/qt/plugins")
+   endif()
+ 
+-  if(WINDOWS_MSVC_X86_64)
++  if(WINDOWS_MSVC)
+     # Let's include the .dll path for our test runner
+     string(
+       REPLACE
+@@ -905,7 +906,7 @@
+ # ``SOURCE_DIR`` Root source directory. This will be prepended to every source file.
+ # ``LINUX``   List of source files to be compiled if the current target is LINUX_X86_64
+ # ``DARWIN``  List of source files to be compiled if the current target is DARWIN_X86_64
+-# ``WINDOWS`` List of source files to be compiled if the current target is WINDOWS_MSVC_X86_64
++# ``WINDOWS`` List of source files to be compiled if the current target is WINDOWS_MSVC
+ # ``TEST_PARAMS``  Additional parameters for the test executable
+ # ``DEPS``    List of private dependencies.
+ # ~~~
+@@ -942,7 +943,7 @@
+     WORKING_DIRECTORY $<TARGET_FILE_DIR:${build_TARGET}>)
+ 
+   # Let's not optimize our tests.
+-  if(NOT WINDOWS_MSVC_X86_64)
++  if(NOT WINDOWS_MSVC)
+     target_compile_options(${build_TARGET} PRIVATE -O0)
+   endif()
+   target_link_libraries(${build_TARGET} PRIVATE ${build_DEPS})
+@@ -1020,8 +1021,8 @@
+ # ``SRC``     List of source files to be compiled, part of every target.
+ # ``LINUX``   List of source files to be compiled if the current target is LINUX_X86_64
+ # ``DARWIN``  List of source files to be compiled if the current target is DARWIN_X86_64
+-# ``WINDOWS`` List of source files to be compiled if the current target is WINDOWS_MSVC_X86_64
+-# ``MSVC``    List of source files to be compiled if the current target is WINDOWS_MSVC_X86_64
++# ``WINDOWS`` List of source files to be compiled if the current target is WINDOWS_MSVC
++# ``MSVC``    List of source files to be compiled if the current target is WINDOWS_MSVC
+ # ``URL``     URL where the source code can be found.
+ # ``REPO``    Internal location where the notice can be found.
+ # ``LICENSE`` SPDX License identifier.
+@@ -1048,7 +1049,7 @@
+     target_compile_features(${build_TARGET} PRIVATE cxx_std_17)
+   endif()
+ 
+-  if(WINDOWS_MSVC_X86_64)
++  if(WINDOWS_MSVC)
+     add_resource(TARGET ${build_TARGET}
+                  RESOURCE "${ANDROID_QEMU2_TOP_DIR}/android/images/utf8_manifest.rc")
+     target_link_libraries(${build_TARGET} PRIVATE msvc-posix-compat)
+@@ -1463,7 +1464,7 @@
+ 
+   if(DARWIN_X86_64 OR DARWIN_AARCH64)
+     set(WHOLE_LINK_CMD "-Wl,-force_load,$<TARGET_FILE:${lnk_TARGET}>")
+-  elseif(WINDOWS_MSVC_X86_64)
++  elseif(WINDOWS_MSVC)
+     if(MSVC)
+       # The native build calls the linker directly
+       set(WHOLE_LINK_CMD "-wholearchive:$<TARGET_FILE:${lnk_TARGET}>")
+@@ -1490,7 +1491,7 @@
+ function(android_complete_archive LIBCMD LIBNAME)
+   if(DARWIN_X86_64 OR DARWIN_AARCH64)
+     set(${LIBCMD} "-Wl,-force_load,$<TARGET_FILE:${LIBNAME}>" PARENT_SCOPE)
+-  elseif(WINDOWS_MSVC_X86_64)
++  elseif(WINDOWS_MSVC)
+     if(MSVC)
+       # The native build calls the linker directly
+       set(${LIBCMD} "-wholearchive:$<TARGET_FILE:${LIBNAME}>" PARENT_SCOPE)
+@@ -1592,7 +1593,7 @@
+ # ANDROID_AARCH The android architecture name STUBS The set of stub sources to
+ # use.
+ function(android_add_qemu_executable ANDROID_AARCH STUBS)
+-  if(WINDOWS_MSVC_X86_64)
++  if(WINDOWS_MSVC)
+     set(WINDOWS_LAUNCHER emulator-winqt-launcher)
+   endif()
+   android_build_qemu_variant(
+@@ -1762,7 +1763,7 @@
+   # We don't want windows to binplace dlls in the exe dir
+   install(TARGETS ${inst_TARGET} RUNTIME DESTINATION lib64
+           LIBRARY DESTINATION lib64)
+-  if(${inst_DUPLICATE_FOR_WINDOWS} AND WINDOWS_MSVC_X86_64)
++  if(${inst_DUPLICATE_FOR_WINDOWS} AND WINDOWS_MSVC)
+     message(STATUS "Windows requires installing ${inst_TARGET} in runtime as well")
+     install(TARGETS ${inst_TARGET} RUNTIME DESTINATION . LIBRARY DESTINATION .)
+   endif()
+@@ -1785,7 +1786,7 @@
+   endif()
+ 
+   # Binplace for unit tests
+-  if(WINDOWS_MSVC_X86_64)
++  if(WINDOWS_MSVC)
+     add_custom_command(
+       TARGET ${inst_TARGET} POST_BUILD
+       COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${inst_TARGET}>"
+@@ -1796,7 +1797,7 @@
+ # Strips the given prebuilt executable during install..
+ function(android_strip_prebuilt FNAME)
+   # MSVC stores debug info in seperate file, so no need to strip
+-  if(NOT WINDOWS_MSVC_X86_64)
++  if(NOT WINDOWS_MSVC)
+     install(
+       CODE "if(CMAKE_INSTALL_DO_STRIP)
+               execute_process(COMMAND ${CMAKE_STRIP} \"$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${FNAME}\")
+@@ -1805,7 +1806,7 @@
+ endfunction()
+ 
+ # Make the compatibility layer available for every target
+-if(WINDOWS_MSVC_X86_64 AND NOT INCLUDE_MSVC_POSIX)
++if(WINDOWS_MSVC AND NOT INCLUDE_MSVC_POSIX)
+   set(INCLUDE_MSVC_POSIX 1)
+   add_subdirectory(${ANDROID_QEMU2_TOP_DIR}/android/msvc-posix-compat/
+                    msvc-posix-compat)
+--- a/android/build/cmake/config/emu-fdt-config.cmake
++++ b/android/build/cmake/config/emu-fdt-config.cmake
+@@ -19,7 +19,7 @@
+ set(FDT_LIBRARIES "${PREBUILT_ROOT}/lib/libfdt${CMAKE_STATIC_LIBRARY_SUFFIX}")
+ set(FDT_FOUND TRUE)
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   add_library(FDT STATIC IMPORTED GLOBAL)
+   set_target_properties(
+     FDT
+--- a/android/build/cmake/config/emu-ffmpeg-config.cmake
++++ b/android/build/cmake/config/emu-ffmpeg-config.cmake
+@@ -8,7 +8,7 @@
+ # Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an
+ # "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+ # specific language governing permissions and limitations under the License.
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   prebuilt(X264)
+ endif()
+ prebuilt(VPX)
+--- a/android/build/cmake/config/emu-msvc-config.cmake
++++ b/android/build/cmake/config/emu-msvc-config.cmake
+@@ -29,7 +29,7 @@
+ set(MSVC_DEPENDENCIES "")
+ foreach(DEP ${MSVC_REDIST_DLL})
+     list(APPEND MSVC_DEPENDENCIES "${PREBUILT_ROOT}/2022/${DEP}>./${DEP}")
+-    list(APPEND MSVC_DEPENDENCIES "${PREBUILT_ROOT}/2022/${DEP}>./qemu/windows-x86_64/${DEP}")
++    list(APPEND MSVC_DEPENDENCIES "${PREBUILT_ROOT}/2022/${DEP}>./qemu/windows-${ANDROID_TARGET_ARCH}/${DEP}")
+ endforeach()
+ set(PACKAGE_EXPORT "MSVC_DEPENDENCIES;MSVC_FOUND")
+ android_license(
+--- a/android/build/cmake/config/emu-netsim-config.cmake
++++ b/android/build/cmake/config/emu-netsim-config.cmake
+@@ -19,7 +19,7 @@
+   "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/netsim/${ANDROID_TARGET_TAG}"
+   ABSOLUTE)
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   set(NETSIM_DEPENDENCIES
+       ${PREBUILT_ROOT}/netsimd.exe>netsimd.exe;
+   )
+--- a/android/build/cmake/config/emu-qt5-config.cmake
++++ b/android/build/cmake/config/emu-qt5-config.cmake
+@@ -249,7 +249,7 @@
+       -lQt${QT_VERSION_MAJOR}WebChannel${QT_LIBINFIX}
+       -lQt${QT_VERSION_MAJOR}WebEngineWidgets${QT_LIBINFIX}
+       -lQt${QT_VERSION_MAJOR}WebSockets)
+-elseif(WINDOWS_MSVC_X86_64)
++elseif(WINDOWS_MSVC)
+   set(QT5_LIBRARIES ${PREBUILT_ROOT}/lib/Qt6EntryPointAndroidEmu.lib)
+   set(QT5_LINK_PATH "")
+   # Obtained by running ListDlls.exe from sysinternals tool
+@@ -439,7 +439,7 @@
+ 
+ endif()
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   list(APPEND QT5_LIBRARIES Qt6::Widgets Qt6::Gui Qt6::Core Qt6::Svg Qt6::SvgWidgets Qt6::Network Qt6::OpenGL)
+ else()
+ set(QT5_LIBRARIES ${QT5_LIBRARIES} -lQt${QT_VERSION_MAJOR}Widgets${QT_LIBINFIX} -lQt${QT_VERSION_MAJOR}Gui${QT_LIBINFIX}
+--- a/android/build/cmake/config/emu-threads-config.cmake
++++ b/android/build/cmake/config/emu-threads-config.cmake
+@@ -13,7 +13,7 @@
+ # packages, so we just declare it explicitly
+ if(NOT TARGET Threads::Threads)
+   add_library(Threads::Threads INTERFACE IMPORTED)
+-  if(NOT WINDOWS_MSVC_X86_64)
++  if(NOT WINDOWS_MSVC)
+     set_property(TARGET Threads::Threads PROPERTY INTERFACE_COMPILE_OPTIONS
+                                                   "-pthread")
+     set_property(TARGET Threads::Threads PROPERTY INTERFACE_LINK_LIBRARIES
+--- a/android/build/cmake/config/emu-uuid-config.cmake
++++ b/android/build/cmake/config/emu-uuid-config.cmake
+@@ -32,7 +32,7 @@
+     LICENSE "https://spdx.org/licenses/BSD-3-Clause.html"
+     LOCAL "${AOS_UUID_NOTICE}")
+ elseif(WINDOWS)
+-  if(WINDOWS_MSVC_X86_64)
++  if(WINDOWS_MSVC)
+     set(UUID_LIBRARIES "rpcrt4")
+   else()
+     set(UUID_LIBRARIES "-lrpcrt4")
+--- a/android/build/cmake/config/emu-vulkan-config.cmake
++++ b/android/build/cmake/config/emu-vulkan-config.cmake
+@@ -101,7 +101,7 @@
+ elseif(WINDOWS)
+   get_filename_component(
+     PREBUILT_ROOT
+-    "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/vulkan/windows-x86_64"
++    "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/vulkan/windows-${ANDROID_TARGET_ARCH}"
+     ABSOLUTE)
+   set(VULKAN_DEPENDENCIES
+       "${PREBUILT_ROOT}/vulkan-1.dll>lib64/vulkan/vulkan-1.dll"
+--- a/android/build/cmake/emu-windows-libs.cmake
++++ b/android/build/cmake/emu-windows-libs.cmake
+@@ -24,7 +24,13 @@
+   endif()
+ 
+   # Define the target architecture for DIA SDK components.
+-  set(DIA_SDK_ARCH_SUBDIR_LOCAL "amd64") # Local variable
++  if(BUILDING_FOR_AARCH64)
++    set(DIA_SDK_ARCH_SUBDIR_LOCAL "arm64")
++    unset(DIASDK_GUIDS_LIBRARY_LOCAL CACHE)
++    unset(MSDIA140_DLL_LOCATION_LOCAL CACHE)
++  else()
++    set(DIA_SDK_ARCH_SUBDIR_LOCAL "amd64")
++  endif()
+   message(STATUS "FIND_DIA_SDK: Targeting architecture: ${DIA_SDK_ARCH_SUBDIR_LOCAL}")
+   message(STATUS "FIND_DIA_SDK: Using VSINSTALLDIR: [${VSINSTALLDIR_LOCAL}]")
+ 
+--- a/android/build/cmake/prebuilts.cmake
++++ b/android/build/cmake/prebuilts.cmake
+@@ -314,7 +314,7 @@
+ #
+ # It will be registered as a generated source.
+ function(android_binlink TARGET SRC_FILE DEST_FILE)
+-  if (WINDOWS_MSVC_X86_64)
++  if (WINDOWS_MSVC)
+     # No symlinks in windows!
+     android_binplace(${TARGET} ${SRC_FILE} ${DEST_FILE})
+     return()
+--- a/android/build/cmake/toolchain.cmake
++++ b/android/build/cmake/toolchain.cmake
+@@ -191,6 +191,9 @@
+     endif()
+   elseif(UNIX)
+     set(${RET_VAL} "linux-${CMAKE_HOST_SYSTEM_PROCESSOR}" PARENT_SCOPE)
++  elseif(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$" OR
++         CMAKE_C_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
++    set(${RET_VAL} "windows_msvc-aarch64" PARENT_SCOPE)
+   else()
+     set(${RET_VAL} "windows_msvc-x86_64" PARENT_SCOPE)
+   endif()
+@@ -233,9 +236,12 @@
+     set(CROSSCOMPILE TRUE PARENT_SCOPE)
+   endif()
+ 
+-  if(ANDROID_TARGET_TAG STREQUAL "windows_msvc-x86_64")
++  if(ANDROID_TARGET_OS_FLAVOR STREQUAL "windows")
+     set(WINDOWS TRUE PARENT_SCOPE)
+-    set(WINDOWS_MSVC_X86_64 TRUE PARENT_SCOPE)
++    set(WINDOWS_MSVC TRUE PARENT_SCOPE)
++    if(ANDROID_TARGET_TAG STREQUAL "windows_msvc-aarch64")
++      set(BUILDING_FOR_AARCH64 TRUE)
++    endif()
+   elseif(ANDROID_TARGET_TAG STREQUAL "linux-x86_64")
+     set(LINUX TRUE PARENT_SCOPE)
+     set(LINUX_X86_64 TRUE PARENT_SCOPE)
+@@ -253,7 +259,7 @@
+     set(BUILDING_FOR_AARCH64 TRUE PARENT_SCOPE)
+   endif()
+ 
+-  if(ANDROID_HOST_TAG STREQUAL "windows_msvc-x86_64")
++  if(ANDROID_HOST_TAG MATCHES "^windows_msvc-")
+     set(HOST_WINDOWS_MSVC_X86_64 TRUE PARENT_SCOPE)
+     set(HOST_WINDOWS TRUE PARENT_SCOPE)
+   elseif(ANDROID_HOST_TAG STREQUAL "linux-x86_64")
+--- a/android/emu/crashreport/CMakeLists.txt
++++ b/android/emu/crashreport/CMakeLists.txt
+@@ -157,7 +157,7 @@
+        android-emu-crashreport android-emu-crashreport-consent-never)
+ 
+ android_upload_symbols(TARGET crash-me DIRECTORY ${ANDROID_SYMBOL_DIR})
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   message(WARNING "Windows tests have been disabled due to stability issues")
+ else()
+   android_add_test(
+--- a/android/emu/feature/CMakeLists.txt
++++ b/android/emu/feature/CMakeLists.txt
+@@ -35,7 +35,7 @@
+                               PUBLIC "-framework Metal")
+ target_compile_options(android-emu-feature PRIVATE "-Wno-extern-c-compat")
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   # TODO(jansene): Remove once crash reporting is pulled out.
+   target_include_directories(android-emu-feature PRIVATE ../../android-emu)
+   target_link_libraries(android-emu-feature PRIVATE d3d9::d3d9)
+--- a/android/emu/feature/src/android/emulation/CpuAccelerator.cpp
++++ b/android/emu/feature/src/android/emulation/CpuAccelerator.cpp
+@@ -130,7 +130,9 @@
+ 
+ #if HAVE_WHPX
+ 
++#if !defined(__aarch64__) && !defined(_M_ARM64)
+ #include <WinHvEmulation.h>
++#endif
+ #include <WinHvPlatform.h>
+ #include <windows.h>
+ 
+@@ -174,6 +176,17 @@
+                                    "WHPX: No accelerator found, hr=%08lx.", hr);
+                 acc_available = false;
+             }
++#if defined(__aarch64__) || defined(_M_ARM64)
++            if (acc_available) {
++                WHV_CAPABILITY_FEATURES features = {};
++                hr = f_WHvGetCapability(WHvCapabilityCodeFeatures, &features,
++                                        sizeof(features), nullptr);
++                if (FAILED(hr) || !features.Arm64Support) {
++                    status->assign("WHPX on ARM64 requires updated Windows 11 24H2 or later.");
++                    acc_available = false;
++                }
++            }
++#endif
+         } else {
+             WHPX_DBG("Could not load library function 'WHvGetCapability'.");
+             status->assign(
+@@ -505,6 +518,12 @@
+         g->accel = CPU_ACCELERATOR_KVM;
+         g->supported_accelerators[CPU_ACCELERATOR_KVM] = true;
+     }
++#elif HAVE_WHPX && (defined(__aarch64__) || defined(_M_ARM64))
++    status_code = ProbeWHPX(&status);
++    if (status_code == ANDROID_CPU_ACCELERATION_READY) {
++        g->accel = CPU_ACCELERATOR_WHPX;
++        g->supported_accelerators[CPU_ACCELERATOR_WHPX] = true;
++    }
+ #elif HAVE_HVF || HAVE_WHPX || HAVE_AEHD
+     auto hvStatus = GetHyperVStatus();
+     if (hvStatus.first == ANDROID_HYPERV_RUNNING) {
+--- a/android/emu/metrics/CMakeLists.txt
++++ b/android/emu/metrics/CMakeLists.txt
+@@ -32,7 +32,7 @@
+       android/session_phase_reporter.cpp)
+ 
+ file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/protos)
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+ 
+   protobuf_generate_with_plugin(
+     APPEND_PATH
+--- a/android/emu/protos/CMakeLists.txt
++++ b/android/emu/protos/CMakeLists.txt
+@@ -7,7 +7,7 @@
+ # as a static library that occurs in multiple shared libs.
+ android_add_library(TARGET android-emu-protos SHARED LICENSE Apache-2.0)
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   protobuf_generate_with_plugin(
+     APPEND_PATH
+     TARGET android-emu-protos
+--- a/android/emu/tracing/CMakeLists.txt
++++ b/android/emu/tracing/CMakeLists.txt
+@@ -4,7 +4,7 @@
+                     DEPS android-emu-base-headers)
+ android_install_shared_library(TARGET android-emu-tracing)
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   target_compile_definitions(android-emu-tracing PUBLIC AEMU_TRACING_SHARED
+                                                  PRIVATE TRACING_EXPORTS)
+ endif()
+--- a/android/emu/utils/CMakeLists.txt
++++ b/android/emu/utils/CMakeLists.txt
+@@ -33,7 +33,7 @@
+   android-emu-utils
+   PUBLIC "ANDROID_SDK_TOOLS_REVISION=${OPTION_SDK_TOOLS_REVISION}"
+          "ANDROID_SDK_TOOLS_BUILD_NUMBER=${OPTION_SDK_TOOLS_BUILD_NUMBER}")
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   target_link_libraries(android-emu-utils PRIVATE ws2_32::ws2_32
+                                                   iphlpapi::iphlpapi)
+ endif()
+--- a/android/emulator-check/CMakeLists.txt
++++ b/android/emulator-check/CMakeLists.txt
+@@ -18,4 +18,4 @@
+ android_target_link_libraries(emulator-check linux-x86_64 PRIVATE -lX11)
+ android_target_link_libraries(emulator-check linux-aarch64 PRIVATE aemu-ui-qt
+     -lXau)
+-android_target_link_libraries(emulator-check windows_msvc-x86_64 PRIVATE dismapi::dismapi)
++android_target_link_libraries(emulator-check windows PRIVATE dismapi::dismapi)
+--- a/android/emulator/CMakeLists.txt
++++ b/android/emulator/CMakeLists.txt
+@@ -116,7 +116,7 @@
+ if(OPTION_TCMALLOC)
+   android_target_dependency(emulator linux TCMALLOC_OS_DEPENDENCIES)
+ endif()
+-android_target_dependency(emulator windows_msvc-x86_64 MSVC_DEPENDENCIES)
++android_target_dependency(emulator windows MSVC_DEPENDENCIES)
+ # And install them for a release.
+ # TODO(b/141205876): prebuilt executables are losing their execute permission on
+ # installation. Once this issue is fixed, remove all of these
+@@ -172,6 +172,6 @@
+   RENAME LICENSE)
+ 
+ # Duplicate install for windows (emulator-check needs these)
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   install(TARGETS android-emu-agents libprotobuf RUNTIME DESTINATION .)
+ endif()
+--- a/android/image_converter/CMakeLists.txt
++++ b/android/image_converter/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ android_add_library(TARGET image_converter SHARED LICENSE Apache-2.0
+                     SRC ImageConverter.c)
+ 
+-if(LINUX_X86_64 OR DARWIN_X86_64 OR WINDOWS_MSVC_X86_64)
++if(LINUX_X86_64 OR DARWIN_X86_64 OR (WINDOWS_MSVC AND NOT BUILDING_FOR_AARCH64))
+   target_compile_options(image_converter PRIVATE "-march=haswell")
+ endif()
+ 
+--- a/android/tests/end2end/test_crash_symbols/CMakeLists.txt
++++ b/android/tests/end2end/test_crash_symbols/CMakeLists.txt
+@@ -2,7 +2,7 @@
+ # currently disabled due to not working on GCE
+ # if(ANDROID_EXTRACT_SYMBOLS
+ #    AND ANDROID_TARGET_TAG STREQUAL ANDROID_HOST_TAG
+-#    AND (NOT WINDOWS_MSVC_X86_64) # b/126964544
++#    AND (NOT WINDOWS_MSVC) # b/126964544
+ #    AND (NOT OPTION_CRASHUPLOAD STREQUAL "NONE"))
+ #
+ #   get_filename_component(PREBUILT_ROOT "${ANDROID_QEMU2_TOP_DIR}/../../prebuilts/android-emulator-build/common/testdata"
+--- a/android/third_party/CMakeLists.txt
++++ b/android/third_party/CMakeLists.txt
+@@ -141,7 +141,7 @@
+ if(WINDOWS)
+   add_subdirectory(mman-win32)
+   add_subdirectory(regex-win32)
+-  if(WINDOWS_MSVC_X86_64)
++  if(WINDOWS_MSVC)
+     add_subdirectory(dirent-win32)
+   endif()
+   add_subdirectory(usbpassthrough-prebuilt-win32)
+@@ -246,7 +246,7 @@
+   
+   # Duplicate glib dll for Windows
+   # The long term solution should be to figure out linking dll within lib64
+-  if(WINDOWS_MSVC_X86_64)
++  if(WINDOWS_MSVC)
+     install(TARGETS glib2_${ANDROID_TARGET_TAG} RUNTIME DESTINATION .
+             LIBRARY DESTINATION .)
+   endif()
+--- a/android/third_party/abseil-cpp/CMakeLists.txt
++++ b/android/third_party/abseil-cpp/CMakeLists.txt
+@@ -40,7 +40,7 @@
+ # Fix some cross compile settings
+ if(LINUX_AARCH64)
+   set(ABSL_RANDOM_RANDEN_COPTS "${ABSL_RANDOM_HWAES_ARM64_FLAGS}")
+-elseif(WINDOWS_MSVC_X86_64)
++elseif(WINDOWS_MSVC)
+   set(ABSL_RANDOM_RANDEN_COPTS "${ABSL_RANDOM_HWAES_MSVC_X64_FLAGS}")
+ endif()
+ 
+@@ -59,7 +59,7 @@
+ cmake_policy(SET CMP0079 NEW)
+ 
+ # Make sure the dll ends up in the right place.
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   set(CMAKE_INSTALL_BINDIR "")
+   set(CMAKE_INSTALL_LIBDIR "")
+ else()
+--- a/android/third_party/boringssl/CMakeLists.txt
++++ b/android/third_party/boringssl/CMakeLists.txt
+@@ -32,7 +32,7 @@
+ # On other platforms, BoringSSL uses gas-compatible assembly syntax. Within an
+ # assembly syntax, the files are conditioned by the underlying platfor, so it is
+ # not necessary to condition on the target beyond this.
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   android_add_library(
+     TARGET crypto
+     LIBNAME
+@@ -47,18 +47,23 @@
+ 
+   android_target_compile_options(crypto windows PRIVATE "-std=c11" "-UNDEBUG")
+ 
+-  android_nasm_compile(
+-    TARGET crypto_asm_lib
+-    LIBNAME
+-      boringssl
+-      URL
+-      "https://android.googlesource.com/platform/external/boringssl/+/refs/heads/master"
+-    REPO "${BORINGSSL_ROOT}"
+-    NOTICE "REPO/NOTICE"
+-    LICENSE "OpenSSL"
+-    SRC # cmake-format: sortable
+-        ${BCM_SOURCES_NASM} ${CRYPTO_SOURCES_NASM})
+-  target_link_libraries(crypto PRIVATE crypto_asm_lib ws2_32::ws2_32)
++  if(BUILDING_FOR_AARCH64)
++    target_compile_definitions(crypto PUBLIC OPENSSL_NO_ASM)
++  else()
++    android_nasm_compile(
++      TARGET crypto_asm_lib
++      LIBNAME
++        boringssl
++        URL
++        "https://android.googlesource.com/platform/external/boringssl/+/refs/heads/master"
++      REPO "${BORINGSSL_ROOT}"
++      NOTICE "REPO/NOTICE"
++      LICENSE "OpenSSL"
++      SRC # cmake-format: sortable
++          ${BCM_SOURCES_NASM} ${CRYPTO_SOURCES_NASM})
++    target_link_libraries(crypto PRIVATE crypto_asm_lib)
++  endif()
++  target_link_libraries(crypto PRIVATE ws2_32::ws2_32)
+ else()
+   android_add_library(
+     TARGET crypto
+--- a/android/third_party/breakpad/CMakeLists.txt
++++ b/android/third_party/breakpad/CMakeLists.txt
+@@ -377,13 +377,13 @@
+     synth_minidump_unittest)
+ 
+ # b/149265836
+-if(NOT WINDOWS_MSVC_X86_64 AND NOT IN_CROSS_COMPILE)
++if(NOT WINDOWS_MSVC AND NOT IN_CROSS_COMPILE)
+   foreach(tst ${breakpad_processor_unittests})
+     add_proc_test(${tst})
+   endforeach()
+ endif()
+ 
+-if(NOT WINDOWS_MSVC_X86_64 AND NOT IN_CROSS_COMPILE)
++if(NOT WINDOWS_MSVC AND NOT IN_CROSS_COMPILE)
+   android_add_executable(TARGET minidump_dump NODISTRIBUTE
+                          SRC ${BREAKPAD_SRC}/processor/minidump_dump.cc)
+   set_property(TARGET minidump_dump PROPERTY CXX_STANDARD 17)
+--- a/android/third_party/crashpad/CMakeLists.txt
++++ b/android/third_party/crashpad/CMakeLists.txt
+@@ -38,7 +38,7 @@
+ 
+ add_subdirectory(${CRASHPAD_DIR} crashpad)
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   # Remove unneeded compat layer that will introduce unwanted compiler flags.
+   get_target_property(ALL_WIN_LINK_LIBS crashpad_util_win LINK_LIBRARIES)
+   list(REMOVE_ITEM ALL_WIN_LINK_LIBS msvc-posix-compat)
+--- a/android/third_party/dirent-win32/CMakeLists.txt
++++ b/android/third_party/dirent-win32/CMakeLists.txt
+@@ -10,5 +10,5 @@
+   REPO "${ANDROID_QEMU2_TOP_DIR}/android/third_party/dirent-win32"
+   LICENSE "MIT"
+   NOTICE "REPO/NOTICE")
+-android_target_include_directories(dirent-win32 windows_msvc-x86_64 INTERFACE
++android_target_include_directories(dirent-win32 windows INTERFACE
+                                    include/)
+--- a/android/third_party/ext4_utils/CMakeLists.txt
++++ b/android/third_party/ext4_utils/CMakeLists.txt
+@@ -25,7 +25,7 @@
+ target_link_libraries(emulator-libext4_utils PRIVATE zlib android-emu-base)
+ target_link_libraries(emulator-libext4_utils PUBLIC emulator-libsparse
+                                                     emulator-libselinux)
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   target_compile_options(emulator-libext4_utils PRIVATE -Wno-error)
+ endif()
+ 
+--- a/android/third_party/googletest/CMakeLists.txt
++++ b/android/third_party/googletest/CMakeLists.txt
+@@ -77,7 +77,7 @@
+ target_include_directories(gmock_main PUBLIC ${gmock_build_include_dirs})
+ target_link_libraries(gmock_main PRIVATE gmock PUBLIC Threads::Threads)
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   # Okay, google test is not happy under msvc compile
+   foreach(tgt gtest gmock gmock_main gtest_main)
+     # clang-cl cross compile does not like the msvc specific flags.
+@@ -96,7 +96,7 @@
+   endforeach()
+ endif()
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   # Don't include the custom TempDir function. It is for Android only.
+   target_compile_definitions(
+     gtest PRIVATE -DGTEST_INCLUDE_GTEST_INTERNAL_CUSTOM_GTEST_H_)
+--- a/android/third_party/hostapd/CMakeLists.txt
++++ b/android/third_party/hostapd/CMakeLists.txt
+@@ -178,7 +178,7 @@
+ android_target_compile_definitions(hostapd windows PRIVATE
+                                    -DCONFIG_NATIVE_WINDOWS)
+ 
+-if(NOT LINUX_AARCH64 AND NOT WINDOWS_MSVC_X86_64)
++if(NOT LINUX_AARCH64 AND NOT WINDOWS_MSVC)
+ target_compile_options(hostapd PRIVATE -Wall
+                                        -Werror
+                                        -Wno-unused-but-set-variable
+--- a/android/third_party/libchrome/CMakeLists.txt
++++ b/android/third_party/libchrome/CMakeLists.txt
+@@ -3,7 +3,7 @@
+ 
+ # The libraries below are compiled against Win8 libs, with dynamic loading of
+ # newer apis.
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   remove_definitions("-D_LIBCPP_VERSION=__GLIBCPP__")
+   remove_definitions("-D_WIN32_WINNT=_WIN32_WINNT_WIN7")
+   remove_definitions("-DNTDDI_VERSION=NTDDI_WIN7")
+--- a/android/third_party/libcurl/CMakeLists.txt
++++ b/android/third_party/libcurl/CMakeLists.txt
+@@ -160,7 +160,7 @@
+ android_target_compile_definitions(curl linux-aarch64 PRIVATE -DHAVE_CONFIG_H)
+ android_target_compile_definitions(
+   curl
+-  windows_msvc-x86_64
++  windows
+   PRIVATE
+   -DWIN32
+   -DBUILDING_LIBCURL
+@@ -187,5 +187,5 @@
+ target_include_directories(curl PUBLIC ${CURL_SRC_DIR}/../include)
+ target_link_libraries(curl PRIVATE ssl zlib)
+ android_target_link_libraries(
+-  curl windows_msvc-x86_64 PRIVATE wldap32::wldap32 gdi32::gdi32
++  curl windows PRIVATE wldap32::wldap32 gdi32::gdi32
+                                    normaliz::normaliz crypt32::crypt32)
+--- a/android/third_party/libdtb/CMakeLists.txt
++++ b/android/third_party/libdtb/CMakeLists.txt
+@@ -6,7 +6,7 @@
+ target_include_directories(emulator-libdtb PRIVATE .)
+ target_compile_definitions(emulator-libdtb PRIVATE -DHOST)
+ 
+-if(NOT WINDOWS_MSVC_X86_64)
++if(NOT WINDOWS_MSVC)
+   target_compile_options(emulator-libdtb PRIVATE -Wno-error)
+ endif()
+ 
+--- a/android/third_party/libkeymaster3/CMakeLists.txt
++++ b/android/third_party/libkeymaster3/CMakeLists.txt
+@@ -65,8 +65,8 @@
+ target_include_directories(emulator-libkeymaster3 PRIVATE src include)
+ target_link_libraries(emulator-libkeymaster3 PRIVATE android-emu-base ssl
+                                                      crypto)
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   target_compile_options(emulator-libkeymaster3
+-                         PRIVATE "-mssse3" "-Wno-incompatible-pointer-types")
++                         PRIVATE "-Wno-incompatible-pointer-types")
+ endif()
+ target_compile_options(emulator-libkeymaster3 PRIVATE "-Wno-c++11-narrowing")
+--- a/android/third_party/libpng/CMakeLists.txt
++++ b/android/third_party/libpng/CMakeLists.txt
+@@ -49,7 +49,7 @@
+ android_target_compile_options(png darwin-x86_64
+                                PRIVATE -Wno-unguarded-availability-new)
+ android_target_compile_options(
+-  png windows_msvc-x86_64
++  png windows
+   PRIVATE -Wno-nonportable-system-include-path
+           -Wno-unused-macros
+           -Wno-sign-conversion
+--- a/android/third_party/libslirp/CMakeLists.txt
++++ b/android/third_party/libslirp/CMakeLists.txt
+@@ -59,7 +59,7 @@
+ 
+ target_compile_definitions(libslirp PUBLIC -DBUILDING_LIBSLIRP)
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   target_compile_definitions(
+     libslirp
+     PRIVATE NDEBUG=1
+--- a/android/third_party/libwebp/CMakeLists.txt
++++ b/android/third_party/libwebp/CMakeLists.txt
+@@ -104,7 +104,7 @@
+                                                 -Wno-implicit-function-declaration
+                                                 -Wno-int-conversion)
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC AND NOT BUILDING_FOR_AARCH64)
+   # clang whining about not enabling sse41 support
+   android_target_compile_options(emulator-libwebp Clang PRIVATE -msse4.1)
+ endif()
+--- a/android/third_party/modem-simulator/CMakeLists.txt
++++ b/android/third_party/modem-simulator/CMakeLists.txt
+@@ -53,7 +53,7 @@
+ # Exceptions and typeinfo for this target.
+ target_compile_options(modem_simulator_lib PRIVATE "-fexceptions")
+ 
+-if(WINDOWS_MSVC_X86_64 AND CROSSCOMPILE)
++if(WINDOWS_MSVC AND CROSSCOMPILE)
+   # Workaround for the clang-cl driver
+   target_compile_definitions(modem_simulator_lib PRIVATE "_HAS_STATIC_RTTI")
+ endif()
+--- a/android/third_party/mynewt-nimble/CMakeLists.txt
++++ b/android/third_party/mynewt-nimble/CMakeLists.txt
+@@ -34,7 +34,7 @@
+                    gtest)
+   add_subdirectory(${ANDROID_QEMU2_TOP_DIR}/android/android-emu-base
+                    android-emu-base)
+-  if(CMAKE_BUILD_TYPE MATCHES DEBUG AND NOT WINDOWS_MSVC_X86_64)
++  if(CMAKE_BUILD_TYPE MATCHES DEBUG AND NOT WINDOWS_MSVC)
+     # This will help you find issues.
+     set(CMAKE_C_FLAGS "-fsanitize=address -fno-omit-frame-pointer -g3 -O0")
+     set(CMAKE_EXE_LINKER_FLAGS "-fsanitize=address")
+--- a/android/third_party/protobuf/CMakeLists.txt
++++ b/android/third_party/protobuf/CMakeLists.txt
+@@ -33,7 +33,7 @@
+   set(protobuf_SHARED_OR_STATIC "STATIC")
+ endif()
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   add_definitions(-utf-8)
+   add_definitions(-fbigobj)
+ endif()
+--- a/android/third_party/re2/CMakeLists.txt
++++ b/android/third_party/re2/CMakeLists.txt
+@@ -49,7 +49,7 @@
+ target_include_directories(re2 PUBLIC "${ANDROID_QEMU2_TOP_DIR}/../regex-re2")
+ add_library(re2::re2 ALIAS re2)
+ 
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   target_compile_definitions(
+     re2 PRIVATE -DUNICODE -D_UNICODE -DSTRICT -DNOMINMAX
+                 -D_CRT_SECURE_NO_WARNINGS -D_SCL_SECURE_NO_WARNINGS)
+--- a/android/third_party/tink/CMakeLists.txt
++++ b/android/third_party/tink/CMakeLists.txt
+@@ -137,7 +137,7 @@
+     set_property(TARGET ${_target_name} PROPERTY CXX_STANDARD
+                                                  ${TINK_CXX_STANDARD})
+     set_property(TARGET ${_target_name} PROPERTY CXX_STANDARD_REQUIRED true)
+-    if(WINDOWS_MSVC_X86_64)
++    if(WINDOWS_MSVC)
+       target_link_libraries(${_target_name} PRIVATE msvc-posix-compat)
+     endif()
+     if(tink_cc_library_PUBLIC)
+@@ -169,7 +169,7 @@
+ # "tink_test_util_file_output_stream_test;tink_test_util_ostream_output_stream_test")
+ # We do not embed version
+ list(APPEND TINK_DISABLED_TESTS tink_test_core_version_test)
+-if(WINDOWS_MSVC_X86_64)
++if(WINDOWS_MSVC)
+   # Does not compile due to alignment error
+   list(APPEND TINK_DISABLED_TESTS tink_test_util_secret_data_test)
+   # Does not work due to regex parsing
+--- a/android/third_party/zlib/CMakeLists.txt
++++ b/android/third_party/zlib/CMakeLists.txt
+@@ -40,7 +40,7 @@
+ 
+ # Note that this is the only non-bazel target.
+ android_target_compile_definitions(
+-  zlib windows_msvc-x86_64
++  zlib windows
+   PRIVATE -DWIN32
+           -D_WIN32
+           -D_CRT_NONSTDC_NO_DEPRECATE
+--- a/hw/arm/virt.c
++++ b/hw/arm/virt.c
+@@ -122,7 +122,7 @@
+  * of a terabyte of RAM will be doing it on a host with more than a
+  * terabyte of physical address space.)
+  */
+-#if APPLE_SILICON
++#if APPLE_SILICON || (defined(_WIN32) && defined(__aarch64__))
+ #define RAMLIMIT_GB 31
+ #else
+ #define RAMLIMIT_GB 255
+@@ -175,10 +175,12 @@
+     [VIRT_PCIE_PIO] =           { 0x3eff0000, 0x00010000 },
+     [VIRT_PCIE_ECAM] =          { 0x3f000000, 0x01000000 },
+     [VIRT_MEM] =                { 0x40000000, RAMLIMIT_BYTES },
+-#if APPLE_SILICON
++#if APPLE_SILICON || (defined(_WIN32) && defined(__aarch64__))
+     /* Second PCIe window, 32GB wide at the 32GB boundary */
+-    /* This used to be 512GB, but doesn't work on Apple Silicon
+-     * as Apple Silicon only has 36 bits of address space. */
++    /* ARM64 hosts with 36-bit physical addresses cannot reach the 512GB window.
++     * Keep space for 64-bit PCI BARs such as the Goldfish graphics BAR.
++     * https://issuetracker.google.com/issues/386749845
++     */
+     /* Temp hack until we can dynamically set pcie mmio high
+      * based on arm64 cpu features */
+     [VIRT_PCIE_MMIO_HIGH] =   { 0x0800000000ULL, 0x0800000000ULL },
+--- a/include/sysemu/os-win32-msvc.h
++++ b/include/sysemu/os-win32-msvc.h
+@@ -100,7 +100,12 @@
+  * savemask parameter will always be zero we can safely define these
+  * in terms of setjmp/longjmp on Win32.
+  */
+-#if !defined(USE_CLANG_JMP) && !defined(_JMP_BUF_DEFINED)
++#if defined(_M_ARM64)
++#include <setjmp.h>
++#define sigjmp_buf jmp_buf
++#define sigsetjmp_impl setjmp
++#define siglongjmp_impl longjmp
++#elif !defined(USE_CLANG_JMP) && !defined(_JMP_BUF_DEFINED)
+     // Define the buffer type for holding the state information.
+     #define _JMP_BUF_DEFINED
+ 
+--- a/include/sysemu/os-win32.h
++++ b/include/sysemu/os-win32.h
+@@ -43,7 +43,7 @@
+  */
+ #define sigjmp_buf jmp_buf
+ 
+-#ifndef _WIN64
++#if !defined(_WIN64) || defined(__aarch64__)
+ #define sigsetjmp(env, savemask) setjmp(env)
+ #define siglongjmp(env, val) longjmp(env, val)
+ 
+--- a/target/arm/kvm_arm.h
++++ b/target/arm/kvm_arm.h
+@@ -12,6 +12,7 @@
+ #define QEMU_KVM_ARM_H
+ 
+ #include "sysemu/kvm.h"
++#include "sysemu/whpx.h"
+ #include "exec/memory.h"
+ #include "qemu/error-report.h"
+ 
+@@ -238,6 +239,11 @@
+  */
+ static inline const char *gicv3_class_name(void)
+ {
++#if defined(CONFIG_WHPX)
++    if (whpx_enabled()) {
++        return "whpx-arm-gicv3";
++    }
++#endif
+     if (kvm_irqchip_in_kernel()) {
+ #ifdef TARGET_AARCH64
+         return "kvm-arm-gicv3";
+--- /dev/null
++++ b/target/arm/whpx-arm64.c
+@@ -0,0 +1,545 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * Windows Hypervisor Platform for the AArch64 Android Emulator.
++ * Based on QEMU 11.1.3 target/arm/whpx/whpx-all.c, copyright 2025
++ * Mohamed Mediouni, adapted to the Android Emulator accelerator API.
++ * https://issuetracker.google.com/issues/386749845
++ */
++
++#include "qemu/osdep.h"
++#include "cpu.h"
++#include "exec/address-spaces.h"
++#include "exec/memory-remap.h"
++#include "exec/ram_addr.h"
++#include "hw/boards.h"
++#include "hw/intc/arm_gic_common.h"
++#include "hw/intc/arm_gicv3_common.h"
++#include "internals.h"
++#include "migration/blocker.h"
++#include "qapi/error.h"
++#include "qemu/error-report.h"
++#include "qemu/main-loop.h"
++#include "qemu/rcu.h"
++#include "sysemu/accel.h"
++#include "sysemu/cpus.h"
++#include "sysemu/sysemu.h"
++#include "sysemu/whpx.h"
++
++#include <winhvplatform.h>
++
++static WHV_PARTITION_HANDLE partition;
++static bool whpx_allowed;
++static Error *snapshot_blocker;
++
++static const struct {
++    WHV_REGISTER_NAME name;
++    size_t offset;
++} system_registers[] = {
++    {WHvArm64RegisterSpEl0, offsetof(CPUARMState, sp_el[0])},
++    {WHvArm64RegisterSpEl1, offsetof(CPUARMState, sp_el[1])},
++    {WHvArm64RegisterElrEl1, offsetof(CPUARMState, elr_el[1])},
++    {WHvArm64RegisterSpsrEl1, offsetof(CPUARMState, banked_spsr[BANK_SVC])},
++    {WHvArm64RegisterEsrEl1, offsetof(CPUARMState, cp15.esr_el[1])},
++    {WHvArm64RegisterFarEl1, offsetof(CPUARMState, cp15.far_el[1])},
++    {WHvArm64RegisterSctlrEl1, offsetof(CPUARMState, cp15.sctlr_el[1])},
++    {WHvArm64RegisterTtbr0El1, offsetof(CPUARMState, cp15.ttbr0_el[1])},
++    {WHvArm64RegisterTtbr1El1, offsetof(CPUARMState, cp15.ttbr1_el[1])},
++    {WHvArm64RegisterVbarEl1, offsetof(CPUARMState, cp15.vbar_el[1])},
++    {WHvArm64RegisterCpacrEl1, offsetof(CPUARMState, cp15.cpacr_el1)},
++    {WHvArm64RegisterMairEl1, offsetof(CPUARMState, cp15.mair_el[1])},
++    {WHvArm64RegisterTpidrEl0, offsetof(CPUARMState, cp15.tpidr_el[0])},
++    {WHvArm64RegisterTpidrEl1, offsetof(CPUARMState, cp15.tpidr_el[1])},
++    {WHvArm64RegisterTcrEl1, offsetof(CPUARMState, cp15.tcr_el[1].raw_tcr)},
++};
++
++static bool whpx_check(const char *operation, HRESULT hr)
++{
++    if (FAILED(hr)) {
++        error_report("WHPX: %s failed, HRESULT=0x%08lx", operation,
++                     (unsigned long)hr);
++        return false;
++    }
++    return true;
++}
++
++static WHV_REGISTER_VALUE whpx_read(CPUState *cpu, WHV_REGISTER_NAME name)
++{
++    WHV_REGISTER_VALUE value = {0};
++    if (!whpx_check("read register",
++                    WHvGetVirtualProcessorRegisters(partition, cpu->cpu_index,
++                                                    &name, 1, &value))) {
++        abort();
++    }
++    return value;
++}
++
++static void whpx_write(CPUState *cpu, WHV_REGISTER_NAME name,
++                       WHV_REGISTER_VALUE value)
++{
++    if (!whpx_check("write register",
++                    WHvSetVirtualProcessorRegisters(partition, cpu->cpu_index,
++                                                    &name, 1, &value))) {
++        abort();
++    }
++}
++
++static void whpx_get_registers(CPUState *cpu, run_on_cpu_data arg)
++{
++    CPUARMState *env = &ARM_CPU(cpu)->env;
++    for (int i = 0; i < 31; i++) {
++        env->xregs[i] = whpx_read(cpu, WHvArm64RegisterX0 + i).Reg64;
++    }
++    env->pc = whpx_read(cpu, WHvArm64RegisterPc).Reg64;
++    pstate_write(env, whpx_read(cpu, WHvArm64RegisterPstate).Reg32);
++    vfp_set_fpcr(env, whpx_read(cpu, WHvArm64RegisterFpcr).Reg32);
++    vfp_set_fpsr(env, whpx_read(cpu, WHvArm64RegisterFpsr).Reg32);
++    for (int i = 0; i < 32; i++) {
++        WHV_REGISTER_VALUE reg = whpx_read(cpu, WHvArm64RegisterQ0 + i);
++        memcpy(aa64_vfp_qreg(env, i), &reg.Reg128, sizeof(reg.Reg128));
++    }
++    for (size_t i = 0; i < ARRAY_SIZE(system_registers); i++) {
++        WHV_REGISTER_VALUE reg = whpx_read(cpu, system_registers[i].name);
++        memcpy((char *)env + system_registers[i].offset, &reg.Reg64,
++               sizeof(reg.Reg64));
++    }
++    aarch64_restore_sp(env, arm_current_el(env));
++    cpu->vcpu_dirty = true;
++}
++
++static void whpx_set_registers(CPUState *cpu, run_on_cpu_data reset)
++{
++    ARMCPU *arm = ARM_CPU(cpu);
++    CPUARMState *env = &arm->env;
++
++    aarch64_save_sp(env, arm_current_el(env));
++    for (int i = 0; i < 31; i++) {
++        whpx_write(cpu, WHvArm64RegisterX0 + i,
++                   (WHV_REGISTER_VALUE){.Reg64 = env->xregs[i]});
++    }
++    whpx_write(cpu, WHvArm64RegisterPc, (WHV_REGISTER_VALUE){.Reg64 = env->pc});
++    whpx_write(cpu, WHvArm64RegisterPstate,
++               (WHV_REGISTER_VALUE){.Reg32 = pstate_read(env)});
++    whpx_write(cpu, WHvArm64RegisterFpcr,
++               (WHV_REGISTER_VALUE){.Reg32 = vfp_get_fpcr(env)});
++    whpx_write(cpu, WHvArm64RegisterFpsr,
++               (WHV_REGISTER_VALUE){.Reg32 = vfp_get_fpsr(env)});
++    for (int i = 0; i < 32; i++) {
++        WHV_REGISTER_VALUE reg = {0};
++        memcpy(&reg.Reg128, aa64_vfp_qreg(env, i), sizeof(reg.Reg128));
++        whpx_write(cpu, WHvArm64RegisterQ0 + i, reg);
++    }
++    for (size_t i = 0; i < ARRAY_SIZE(system_registers); i++) {
++        WHV_REGISTER_VALUE reg = {0};
++        memcpy(&reg.Reg64, (char *)env + system_registers[i].offset,
++               sizeof(reg.Reg64));
++        whpx_write(cpu, system_registers[i].name, reg);
++    }
++    if (reset.host_int) {
++        WHV_REGISTER_VALUE activity =
++            whpx_read(cpu, WHvRegisterInternalActivityState);
++        activity.InternalActivity.IdleSuspend = 0;
++        activity.InternalActivity.HaltSuspend = 0;
++        activity.InternalActivity.StartupSuspend = arm->power_state == PSCI_OFF;
++        whpx_write(cpu, WHvRegisterInternalActivityState, activity);
++        /* WHPX releases secondary vCPUs when the guest calls PSCI CPU_ON. */
++        cpu->halted = false;
++    }
++    cpu->vcpu_dirty = false;
++}
++
++void whpx_cpu_synchronize_state(CPUState *cpu)
++{
++    if (!cpu->vcpu_dirty) {
++        run_on_cpu(cpu, whpx_get_registers, RUN_ON_CPU_NULL);
++    }
++}
++
++void whpx_cpu_synchronize_post_reset(CPUState *cpu)
++{
++    run_on_cpu(cpu, whpx_set_registers, RUN_ON_CPU_HOST_INT(1));
++}
++
++void whpx_cpu_synchronize_post_init(CPUState *cpu)
++{
++    whpx_cpu_synchronize_post_reset(cpu);
++}
++
++void whpx_cpu_synchronize_pre_loadvm(CPUState *cpu) { cpu->vcpu_dirty = true; }
++
++int whpx_init_vcpu(CPUState *cpu)
++{
++    ARMCPU *arm = ARM_CPU(cpu);
++    /* Hyper-V implements the standard PSCI calls, beginning at version 0.2. */
++    arm->psci_version = 2;
++    if (!whpx_check("create processor",
++                    WHvCreateVirtualProcessor(partition, cpu->cpu_index, 0))) {
++        return -EINVAL;
++    }
++    whpx_write(
++        cpu, WHvArm64RegisterGicrBaseGpa,
++        (WHV_REGISTER_VALUE){.Reg64 = 0x080a0000 + 0x20000 * cpu->cpu_index});
++    whpx_write(cpu, WHvArm64RegisterMidrEl1,
++               (WHV_REGISTER_VALUE){.Reg64 = arm->midr});
++    whpx_write(
++        cpu, WHvArm64RegisterMpidrEl1,
++        (WHV_REGISTER_VALUE){.Reg64 = deposit64(arm->mp_affinity, 31, 1, 1)});
++    cpu->vcpu_dirty = true;
++    return 0;
++}
++
++void whpx_destroy_vcpu(CPUState *cpu)
++{
++    WHvDeleteVirtualProcessor(partition, cpu->cpu_index);
++}
++
++void whpx_vcpu_kick(CPUState *cpu)
++{
++    WHvCancelRunVirtualProcessor(partition, cpu->cpu_index, 0);
++}
++
++static bool whpx_mmio(CPUState *cpu, const WHV_MEMORY_ACCESS_CONTEXT *access)
++{
++    const uint32_t syndrome = access->Syndrome;
++    unsigned int bytes = 1u << extract32(syndrome, 22, 2);
++    int reg = extract32(syndrome, 16, 5);
++    WHV_REGISTER_VALUE value = {0};
++    MemTxResult result;
++
++    if (!(syndrome & (1u << 24)) || (syndrome & (1u << 8))) {
++        return false;
++    }
++    if (syndrome & (1u << 6)) {
++        if (reg != 31) {
++            value = whpx_read(cpu, WHvArm64RegisterX0 + reg);
++        }
++        result =
++            address_space_write(&address_space_memory, access->Gpa,
++                                MEMTXATTRS_UNSPECIFIED, &value.Reg64, bytes);
++    } else {
++        result =
++            address_space_read(&address_space_memory, access->Gpa,
++                               MEMTXATTRS_UNSPECIFIED, &value.Reg64, bytes);
++        if (reg != 31 && result == MEMTX_OK) {
++            if (syndrome & (1u << 21)) {
++                value.Reg64 = sextract64(value.Reg64, 0, bytes * 8);
++            }
++            if (!(syndrome & (1u << 15))) {
++                value.Reg64 = (uint32_t)value.Reg64;
++            }
++            whpx_write(cpu, WHvArm64RegisterX0 + reg, value);
++        }
++    }
++    if (result == MEMTX_OK) {
++        uint64_t next_pc = access->Header.Pc + 4;
++        /*
++         * An MMIO callback can synchronize the CPU, for example when virtio
++         * checks guest endianness during a device reset. Preserve the
++         * completed instruction in both register copies in that case.
++         * https://issuetracker.google.com/issues/386749845
++         */
++        if (cpu->vcpu_dirty) {
++            CPUARMState *env = &ARM_CPU(cpu)->env;
++            env->pc = next_pc;
++            if (!(syndrome & (1u << 6)) && reg != 31) {
++                env->xregs[reg] = value.Reg64;
++            }
++        }
++        whpx_write(cpu, WHvArm64RegisterPc,
++                   (WHV_REGISTER_VALUE){.Reg64 = next_pc});
++    }
++    return result == MEMTX_OK;
++}
++
++int whpx_vcpu_exec(CPUState *cpu)
++{
++    WHV_RUN_VP_EXIT_CONTEXT exit_context = {0};
++    if (cpu->vcpu_dirty) {
++        whpx_set_registers(cpu, RUN_ON_CPU_NULL);
++    }
++    cpu_exec_start(cpu);
++    qemu_mutex_unlock_iothread();
++    HRESULT hr = WHvRunVirtualProcessor(partition, cpu->cpu_index,
++                                        &exit_context, sizeof(exit_context));
++    qemu_mutex_lock_iothread();
++    cpu_exec_end(cpu);
++    if (!whpx_check("run processor", hr)) {
++        abort();
++    }
++    switch (exit_context.ExitReason) {
++    case WHvRunVpExitReasonCanceled:
++        atomic_set(&cpu->exit_request, false);
++        return EXCP_INTERRUPT;
++    case WHvRunVpExitReasonGpaIntercept:
++    case WHvRunVpExitReasonUnmappedGpa:
++        if (whpx_mmio(cpu, &exit_context.MemoryAccess)) {
++            return EXCP_INTERRUPT;
++        }
++        break;
++    case WHvRunVpExitReasonArm64Reset:
++        if (exit_context.Arm64Reset.ResetType == WHvArm64ResetTypePowerOff) {
++            qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
++        } else {
++            qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
++        }
++        return EXCP_INTERRUPT;
++    default:
++        break;
++    }
++    error_report("WHPX: unexpected ARM64 exit, reason=0x%x",
++                 (unsigned)exit_context.ExitReason);
++    abort();
++}
++
++static void whpx_map_ram(uint64_t gpa, void *hva, uint64_t size, int access)
++{
++    WHV_MAP_GPA_RANGE_FLAGS flags = 0;
++    if (access & USER_BACKED_RAM_FLAGS_READ) {
++        flags |= WHvMapGpaRangeFlagRead;
++    }
++    if (access & USER_BACKED_RAM_FLAGS_WRITE) {
++        flags |= WHvMapGpaRangeFlagWrite;
++    }
++    if (access & USER_BACKED_RAM_FLAGS_EXEC) {
++        flags |= WHvMapGpaRangeFlagExecute;
++    }
++    if (!whpx_check("map guest RAM",
++                    WHvMapGpaRange(partition, hva, gpa, size, flags))) {
++        abort();
++    }
++}
++
++static void whpx_unmap_ram(uint64_t gpa, uint64_t size)
++{
++    if (!whpx_check("unmap guest RAM",
++                    WHvUnmapGpaRange(partition, gpa, size))) {
++        abort();
++    }
++}
++
++static void whpx_memory_section(MemoryRegionSection *section, bool add)
++{
++    MemoryRegion *region = section->mr;
++    uint64_t address = section->offset_within_address_space;
++    uint64_t length;
++    uint64_t align;
++
++    if (!memory_region_is_ram(region) || memory_region_is_user_backed(region)) {
++        return;
++    }
++    length = int128_get64(section->size);
++    align = (-address) & (qemu_real_host_page_size - 1);
++    if (align >= length) {
++        return;
++    }
++    address += align;
++    length = (length - align) & qemu_real_host_page_mask;
++    if (!length) {
++        return;
++    }
++    if (add) {
++        char *host = memory_region_get_ram_ptr(region);
++        int access = USER_BACKED_RAM_FLAGS_READ | USER_BACKED_RAM_FLAGS_EXEC;
++        if (!section->readonly) {
++            access |= USER_BACKED_RAM_FLAGS_WRITE;
++        }
++        whpx_map_ram(address, host + section->offset_within_region + align,
++                     length, access);
++    } else {
++        whpx_unmap_ram(address, length);
++    }
++}
++
++static void whpx_memory_add(MemoryListener *listener,
++                            MemoryRegionSection *section)
++{
++    whpx_memory_section(section, true);
++}
++
++static void whpx_memory_del(MemoryListener *listener,
++                            MemoryRegionSection *section)
++{
++    whpx_memory_section(section, false);
++}
++
++static MemoryListener whpx_memory_listener = {
++    .region_add = whpx_memory_add,
++    .region_del = whpx_memory_del,
++    .priority = 10,
++};
++
++void *whpx_gpa2hva(uint64_t address, bool *found)
++{
++    hwaddr offset = 0;
++    hwaddr length = 1;
++    rcu_read_lock();
++    MemoryRegion *region = address_space_translate(
++        &address_space_memory, address, &offset, &length, false);
++    *found = memory_region_is_ram(region);
++    void *host =
++        *found ? (char *)memory_region_get_ram_ptr(region) + offset : NULL;
++    rcu_read_unlock();
++    return host;
++}
++
++static void whpx_handle_interrupt(CPUState *cpu, int mask)
++{
++    cpu->interrupt_request |= mask;
++    if (!qemu_cpu_is_self(cpu)) {
++        qemu_cpu_kick(cpu);
++    }
++}
++
++static int whpx_accel_init(MachineState *machine)
++{
++    WHV_CAPABILITY capability = {0};
++    WHV_CAPABILITY_FEATURES features = {0};
++    WHV_PARTITION_PROPERTY property = {0};
++
++    if (!whpx_check("query hypervisor",
++                    WHvGetCapability(WHvCapabilityCodeHypervisorPresent,
++                                     &capability, sizeof(capability), NULL)) ||
++        !whpx_check("query hypervisor features",
++                    WHvGetCapability(WHvCapabilityCodeFeatures, &features,
++                                     sizeof(features), NULL)) ||
++        !capability.HypervisorPresent || !features.Arm64Support) {
++        error_report("WHPX: ARM64 requires Windows 11 24H2 build 26100.3915 or "
++                     "later and Windows Hypervisor Platform");
++        return -ENODEV;
++    }
++    if (!whpx_check("create partition", WHvCreatePartition(&partition))) {
++        return -EINVAL;
++    }
++    property.ProcessorCount = smp_cpus;
++    if (!whpx_check("set processor count",
++                    WHvSetPartitionProperty(
++                        partition, WHvPartitionPropertyCodeProcessorCount,
++                        &property, sizeof(property)))) {
++        goto fail;
++    }
++    property = (WHV_PARTITION_PROPERTY){0};
++    property.Arm64IcParameters.EmulationMode = WHvArm64IcEmulationModeGicV3;
++    property.Arm64IcParameters.GicV3Parameters.GicdBaseAddress = 0x08000000;
++    property.Arm64IcParameters.GicV3Parameters.GitsTranslaterBaseAddress =
++        0x08080000;
++    property.Arm64IcParameters.GicV3Parameters.GicPpiOverflowInterruptFromCntv =
++        27;
++    property.Arm64IcParameters.GicV3Parameters
++        .GicPpiPerformanceMonitorsInterrupt = 23;
++    if (!whpx_check("set GICv3 parameters",
++                    WHvSetPartitionProperty(
++                        partition, WHvPartitionPropertyCodeArm64IcParameters,
++                        &property, sizeof(property))) ||
++        !whpx_check("set up partition", WHvSetupPartition(partition))) {
++        goto fail;
++    }
++    memory_listener_register(&whpx_memory_listener, &address_space_memory);
++    qemu_set_user_backed_mapping_funcs(whpx_map_ram, whpx_unmap_ram);
++    cpu_interrupt_handler = whpx_handle_interrupt;
++    fprintf(stderr,
++            "Windows Hypervisor Platform ARM64 accelerator is operational\n");
++    return 0;
++
++fail:
++    WHvDeletePartition(partition);
++    partition = NULL;
++    return -EINVAL;
++}
++
++int whpx_enabled(void) { return whpx_allowed; }
++
++static void whpx_accel_class_init(ObjectClass *object, void *data)
++{
++    AccelClass *accel = ACCEL_CLASS(object);
++    accel->name = "WHPX";
++    accel->init_machine = whpx_accel_init;
++    accel->allowed = &whpx_allowed;
++}
++
++static const TypeInfo whpx_accel_type = {
++    .name = ACCEL_CLASS_NAME("whpx"),
++    .parent = TYPE_ACCEL,
++    .class_init = whpx_accel_class_init,
++};
++
++typedef struct WHPXGICv3Class {
++    ARMGICv3CommonClass parent_class;
++    DeviceRealize parent_realize;
++} WHPXGICv3Class;
++
++static void whpx_gic_set_irq(void *opaque, int irq, int level)
++{
++    GICv3State *gic = opaque;
++    if (irq < 0 || irq + GIC_INTERNAL >= gic->num_irq) {
++        return;
++    }
++    WHV_INTERRUPT_CONTROL control = {
++        .InterruptControl.InterruptType = WHvArm64InterruptTypeFixed,
++        .InterruptControl.Asserted = level,
++        .RequestedVector = GIC_INTERNAL + irq,
++    };
++    if (!whpx_check(
++            "set GIC interrupt",
++            WHvRequestInterrupt(partition, &control, sizeof(control)))) {
++        abort();
++    }
++    if (level) {
++        CPUState *cpu;
++        /* https://github.com/lokashrinav/qemu-whpx-arm64/blob/cce62e638fa6ca4a16e5444b8b0d8f66b50ccb63/target/arm/whpx-all.c
++         */
++        CPU_FOREACH(cpu)
++        {
++            if (cpu->created) {
++                WHvCancelRunVirtualProcessor(partition, cpu->cpu_index, 0);
++            }
++        }
++    }
++}
++
++static void whpx_gic_realize(DeviceState *device, Error **errp)
++{
++    GICv3State *gic = ARM_GICV3_COMMON(device);
++    WHPXGICv3Class *klass =
++        OBJECT_GET_CLASS(WHPXGICv3Class, device, "whpx-arm-gicv3");
++    Error *error = NULL;
++    klass->parent_realize(device, &error);
++    if (error) {
++        error_propagate(errp, error);
++        return;
++    }
++    if (gic->revision != 3 || gic->security_extn) {
++        error_setg(errp, "WHPX requires a non-secure GICv3");
++        return;
++    }
++    error_setg(&snapshot_blocker,
++               "WHPX ARM64 cannot save or restore virtual GIC state");
++    if (migrate_add_blocker(snapshot_blocker, errp)) {
++        error_free(snapshot_blocker);
++        snapshot_blocker = NULL;
++        return;
++    }
++    gicv3_init_irqs_and_mmio(gic, whpx_gic_set_irq, NULL);
++}
++
++static void whpx_gic_class_init(ObjectClass *object, void *data)
++{
++    WHPXGICv3Class *klass =
++        OBJECT_CLASS_CHECK(WHPXGICv3Class, object, "whpx-arm-gicv3");
++    device_class_set_parent_realize(DEVICE_CLASS(object), whpx_gic_realize,
++                                    &klass->parent_realize);
++}
++
++static const TypeInfo whpx_gic_type = {
++    .name = "whpx-arm-gicv3",
++    .parent = TYPE_ARM_GICV3_COMMON,
++    .class_init = whpx_gic_class_init,
++    .class_size = sizeof(WHPXGICv3Class),
++    .instance_size = sizeof(GICv3State),
++};
++
++static void whpx_arm_types_init(void)
++{
++    type_register_static(&whpx_accel_type);
++    type_register_static(&whpx_gic_type);
++}
++
++type_init(whpx_arm_types_init);

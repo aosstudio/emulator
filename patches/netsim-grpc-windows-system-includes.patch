@@ -1,0 +1,9 @@
+Backport gRPC's Bazel 9 include treatment for builds without a filesystem sandbox.
+
+https://github.com/grpc/grpc/pull/43889
+https://github.com/bazelbuild/bazel/issues/27637
+
+--- /dev/null
++++ b/REPO.bazel
+@@ -0,0 +1 @@
++repo(features = ["system_include_paths"])
