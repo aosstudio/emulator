@@ -6,7 +6,7 @@ Use a disk-backed workspace. Initialize `build-common` with `git submodule updat
 
 Use native Python 3.13 and LLVM-MinGW from `locks/windows-toolchains.tsv`, CMake, Ninja, and Visual Studio 2026 with the matching C++ and ATL libraries and Windows SDK 26100. Initialize the Visual Studio developer environment for x64 or ARM64 before opening the shell. The build uses Clang with the Microsoft SDK and runtime. Install Make, patch, util-linux, NASM, jq, GNU tar, and Zstandard in MSYS2, and put the native LLVM tools on the shell path.
 
-If the LLVM-MinGW ZIP does not include the MSVC driver names, create `clang-cl.exe` and `lld-link.exe` hard links to `clang-23.exe` and `ld.lld.exe` in the toolchain's `bin` directory.
+Create `clang-cl.exe` and `lld-link.exe` hard links to `clang-23.exe` and `ld.lld.exe` in the toolchain's `bin` directory if the ZIP omits them. In that directory, set `--target=<arch>-pc-windows-msvc` in `<arch>-w64-windows-gnu-clang-cl.cfg`, using `x86_64` or `aarch64` for `<arch>`.
 
 Reuse the Debian x86-64 firmware archive at `out/components/firmware.tar.zst`. From an MSYS2 shell in the checkout, run:
 

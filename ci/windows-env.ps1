@@ -31,9 +31,11 @@ if (!(Test-Path -LiteralPath "$llvm\clang-cl.exe")) {
 if (!(Test-Path -LiteralPath "$llvm\lld-link.exe")) {
     New-Item -ItemType HardLink -Path "$llvm\lld-link.exe" -Target "$llvm\ld.lld.exe" | Out-Null
 }
+"--target=$arch-pc-windows-msvc" |
+    Set-Content -LiteralPath "$llvm\$arch-w64-windows-gnu-clang-cl.cfg" -Encoding ascii
 $clangCl = & "$llvm\clang-cl.exe" --version
 if ($LASTEXITCODE -or !($clangCl -match 'Target: .*windows-msvc')) {
-    throw 'The locked clang-cl does not select the MSVC target'
+    throw "The locked clang-cl does not select the MSVC target: $clangCl"
 }
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
