@@ -1,0 +1,57 @@
+Keep Wayland SHM buffers valid during window resize and close.
+
+Allocate at least one pixel and only copy from a live previous buffer.
+Discard a pending surface commit when its SHM buffer is retired or the
+backing store is detached.
+
+--- a/src/client/qwaylandwindow_p.h
++++ b/src/client/qwaylandwindow_p.h
+@@ -201,7 +201,17 @@
+     QVariant property(const QString &name);
+     QVariant property(const QString &name, const QVariant &defaultValue);
+
+-    void setBackingStore(QWaylandShmBackingStore *backingStore) { mBackingStore = backingStore; }
++    void setBackingStore(QWaylandShmBackingStore *backingStore)
++    {
++        mBackingStore = backingStore;
++        if (!backingStore)
++            mQueuedBuffer = nullptr;
++    }
++    void discardQueuedBuffer(QWaylandBuffer *buffer)
++    {
++        if (mQueuedBuffer == buffer)
++            mQueuedBuffer = nullptr;
++    }
+     QWaylandShmBackingStore *backingStore() const { return mBackingStore; }
+
+     void setShellIntegration(QWaylandShellIntegration *shellIntegration);
+--- a/src/client/qwaylandshmbackingstore.cpp
++++ b/src/client/qwaylandshmbackingstore.cpp
+@@ -231,6 +231,7 @@
+                 return b;
+             } else {
+                 mBuffers.remove(b);
++                waylandWindow()->discardQueuedBuffer(b);
+                 if (mBackBuffer == b)
+                     mBackBuffer = nullptr;
+                 delete b;
+@@ -252,7 +253,9 @@
+ {
+     QMargins margins = windowDecorationMargins();
+     qreal scale = waylandWindow()->scale();
+-    QSize sizeWithMargins = (size + QSize(margins.left()+margins.right(),margins.top()+margins.bottom())) * scale;
++    // A Wayland shared memory buffer needs a nonzero width and height.
++    const QSize decorationSize(margins.left() + margins.right(), margins.top() + margins.bottom());
++    const QSize sizeWithMargins = ((size + decorationSize) * scale).expandedTo(QSize(1, 1));
+
+     // We look for a free buffer to draw into. If the buffer is not the last buffer we used,
+     // that is mBackBuffer, and the size is the same we memcpy the old content into the new
+@@ -274,7 +277,7 @@
+     qsizetype newSizeInBytes = buffer->image()->sizeInBytes();
+
+     // mBackBuffer may have been deleted here but if so it means its size was different so we wouldn't copy it anyway
+-    if (mBackBuffer != buffer && oldSizeInBytes == newSizeInBytes)
++    if (mBackBuffer && mBackBuffer != buffer && oldSizeInBytes == newSizeInBytes)
+         memcpy(buffer->image()->bits(), mBackBuffer->image()->constBits(), newSizeInBytes);
+
+     mBackBuffer = buffer;

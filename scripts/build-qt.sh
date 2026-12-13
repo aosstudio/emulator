@@ -69,6 +69,8 @@ if [[ $EMU_HOST == *-windows ]]; then
     export PATH="$install/bin:$PATH"
 elif [[ $EMU_HOST == *-linux-* ]]; then
     modules+=(qtwayland)
+    patch --batch --forward --fuzz=0 -p1 -d "$sources/qtwayland" \
+        < patches/qtwayland-shm-buffer-lifetime.patch
     # qtwaylandscanner links the freshly staged QtCore before installation.
     export LD_LIBRARY_PATH="$install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi

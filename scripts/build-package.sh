@@ -62,6 +62,8 @@ if [[ $EMU_HOST == *-windows ]]; then
 fi
 if [[ $EMU_HOST == *-linux-* ]]; then
     patch --batch --forward --fuzz=0 -p1 -d "$qemu" < patches/qemu-wayland-desktop-entry.patch
+    patch --batch --forward --fuzz=0 -p1 -d "$src/hardware/google/gfxstream" \
+        < patches/gfxstream-angle-rgba-readback.patch
 fi
 if [[ $EMU_ARCH == aarch64 ]]; then
     patch -t -p1 -d "$qemu" < patches/qemu-camera-dimension-casts.patch

@@ -1,0 +1,79 @@
+Read matching RGBA pixels asynchronously on hardware ANGLE.
+
+ANGLE waits for the GPU when a pixel buffer read requires format conversion.
+Request RGBA from the shared readback context and restore the caller's BGRA
+format after mapping the buffer. This avoids stalling Wayland presentation.
+
+--- a/host/gl/readback_worker_gl.cpp
++++ b/host/gl/readback_worker_gl.cpp
+@@ -17,6 +17,8 @@
+
+ #include <string.h>
+
++#include <utility>
++
+ #include "OpenGLESDispatch/DispatchTables.h"
+ #include "OpenGLESDispatch/EGLDispatch.h"
+ #include "OpenGLESDispatch/GLESv2Dispatch.h"
+@@ -24,6 +26,7 @@
+ #include "context_helper.h"
+ #include "gfxstream/common/logging.h"
+ #include "gfxstream/host/color_buffer_interface.h"
++#include "gfxstream/host/renderer_operations.h"
+
+ namespace gfxstream {
+ namespace host {
+@@ -125,9 +128,12 @@
+     //   glReadPixels on it (avoid simultaneous map + glReadPixels)
+     // - glReadPixels and then immediately map/copy the same buffer
+     //   doesn't happen either (avoid sync point in glMapBufferRange)
++    const bool swizzleReadback =
++        readbackBgra && get_gfxstream_renderer() == SELECTED_RENDERER_ANGLE_INDIRECT;
+     for (int i = 0; i < numIter; i++) {
+         gfxstream::base::AutoLock lock(mLock);
+         TrackedDisplay& r = mTrackedDisplays[displayId];
++        r.mSwizzleReadback = swizzleReadback;
+         if (r.mIsCopying) {
+             switch (r.mMapCopyIndex) {
+                 // To keep double buffering effect on
+@@ -165,7 +171,7 @@
+         cb->touch();
+         auto cbGl = cb->getColorBufferGl();
+         if (cbGl) {
+-            cbGl->readbackAsync(r.mBuffers[readAt], readbackBgra);
++            cbGl->readbackAsync(r.mBuffers[readAt], readbackBgra && !swizzleReadback);
+         }
+
+         // It's possible to post callback before any of the async readbacks
+@@ -247,13 +253,19 @@
+     }
+     TrackedDisplay& display = it->second;
+     display.mIsCopying = true;
++    const bool swizzleReadback = display.mSwizzleReadback;
++    const auto buffer = display.mBuffers[display.mMapCopyIndex];
+     lock.unlock();
+-
+-    auto buffer = display.mBuffers[display.mMapCopyIndex];
+     s_gles2.glBindBuffer(GL_COPY_READ_BUFFER, buffer);
+     void* pixels = s_gles2.glMapBufferRange(GL_COPY_READ_BUFFER, 0, bytes, GL_MAP_READ_BIT);
+     memcpy(buf, pixels, bytes);
+     s_gles2.glUnmapBuffer(GL_COPY_READ_BUFFER);
++    if (swizzleReadback) {
++        auto* output = static_cast<uint8_t*>(buf);
++        for (uint32_t pixel = 0; pixel < bytes / 4; ++pixel) {
++            std::swap(output[4 * pixel], output[4 * pixel + 2]);
++        }
++    }
+
+     lock.lock();
+     display.mIsCopying = false;
+--- a/host/gl/readback_worker_gl.h
++++ b/host/gl/readback_worker_gl.h
+@@ -93,6 +93,7 @@
+         uint32_t mPrevReadPixelsIndex = 1;
+         uint32_t mMapCopyIndex = 0;
+         bool mIsCopying = false;
++        bool mSwizzleReadback = false;
+         uint32_t mBufferSize = 0;
+         std::vector<GLuint> mBuffers = {};
+         uint32_t m_readbackCount = 0;
