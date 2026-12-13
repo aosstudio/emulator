@@ -69,8 +69,9 @@ if [[ $EMU_HOST == *-windows ]]; then
     export PATH="$install/bin:$PATH"
 elif [[ $EMU_HOST == *-linux-* ]]; then
     modules+=(qtwayland)
-    patch --batch --forward --fuzz=0 -p1 -d "$sources/qtwayland" \
-        < patches/qtwayland-shm-buffer-lifetime.patch
+    for change in patches/qtwayland-*.patch; do
+        patch --batch --forward --fuzz=0 -p1 -d "$sources/qtwayland" < "$change"
+    done
     # qtwaylandscanner links the freshly staged QtCore before installation.
     export LD_LIBRARY_PATH="$install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
@@ -113,6 +114,11 @@ mkdir -p "$install/licenses"
 for module in qtbase "${modules[@]}"; do
     cp -a "$sources/$module/LICENSES" "$install/licenses/$module"
 done
+if [[ $EMU_HOST == *-linux-* ]]; then
+    sed -n '/<copyright>/,/<\/copyright>/{ /copyright>/d; s/^    //; p; }' \
+        "$sources/qtwayland/src/3rdparty/protocol/cursor-shape-v1.xml" \
+        > "$install/licenses/qtwayland/cursor-shape-v1.txt"
+fi
 if [[ $EMU_HOST == *-gnu ]]; then
     while IFS=$'\t' read -r lib package; do
         lib_dir=$host_lib

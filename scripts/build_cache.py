@@ -67,7 +67,7 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
         if macos or windows:
             files.extend(patches.glob("qt-*.patch"))
         else:
-            files.append(patches / "qtwayland-shm-buffer-lifetime.patch")
+            files.extend(patches.glob("qtwayland-*.patch"))
     elif stage == "netsim":
         inputs.update(
             {key: value for key, value in sources.items() if key.startswith("netsim")}
