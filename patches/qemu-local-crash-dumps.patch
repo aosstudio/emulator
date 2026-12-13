@@ -1,0 +1,570 @@
+Keep emulator crash dumps local. Remove the GUI consent controls and disable
+the command-line upload path described in:
+https://issuetracker.google.com/issues/423670833
+
+--- a/android/android-ui/modules/aemu-ext-pages/settings/src/android/skin/qt/extended-pages/settings-page.ui
++++ b/android/android-ui/modules/aemu-ext-pages/settings/src/android/skin/qt/extended-pages/settings-page.ui
+@@ -1285,6 +1285,7 @@
+       <string>Title</string>
+      </property>
+     </widget>
++    <!--
+     <widget class="QGroupBox" name="set_crashReprotPrefTitle">
+      <property name="geometry">
+       <rect>
+@@ -1309,6 +1310,7 @@
+       <string>Title</string>
+      </property>
+     </widget>
++    -->
+     <widget class="QComboBox" name="set_glesBackendPrefComboBox">
+      <property name="geometry">
+       <rect>
+@@ -1479,6 +1481,7 @@
+       </property>
+      </item>
+     </widget>
++    <!--
+     <widget class="QComboBox" name="set_crashReportPrefComboBox">
+      <property name="geometry">
+       <rect>
+@@ -1518,6 +1521,7 @@
+       </property>
+      </item>
+     </widget>
++    -->
+    </widget>
+   </widget>
+  </widget>
+@@ -1554,7 +1558,6 @@
+   <tabstop>set_proxyResults</tabstop>
+   <tabstop>set_glesBackendPrefComboBox</tabstop>
+   <tabstop>set_glesApiLevelPrefComboBox</tabstop>
+-  <tabstop>set_crashReportPrefComboBox</tabstop>
+   <tabstop>set_glesDriverPrefComboBox</tabstop>
+  </tabstops>
+  <resources>
+--- a/android/android-ui/modules/aemu-ext-pages/settings/src/android/skin/qt/extended-pages/settings-page.cpp
++++ b/android/android-ui/modules/aemu-ext-pages/settings/src/android/skin/qt/extended-pages/settings-page.cpp
+@@ -232,6 +232,7 @@
+
+     initProxy();
+
++#if 0
+     // Crash reporting
+     Ui::Settings::CRASHREPORT_PREFERENCE_VALUE report_pref =
+             static_cast<Ui::Settings::CRASHREPORT_PREFERENCE_VALUE>(
+@@ -260,6 +261,8 @@
+                     Ui::Settings::CRASHREPORT_COMBOBOX_ASK);
+             break;
+     }
++
++#endif
+
+ #ifndef SNAPSHOT_CONTROLS  // TODO:jameskaye Remove this when Snapshot controls
+                            // are fully enabled
+@@ -768,6 +771,7 @@
+     mUi->set_adbPathButton->setHidden(checked);
+ }
+
++#if 0
+ static void set_reportPref_to(Ui::Settings::CRASHREPORT_PREFERENCE_VALUE v) {
+     QSettings settings;
+     settings.setValue(Ui::Settings::CRASHREPORT_PREFERENCE, v);
+@@ -783,6 +787,8 @@
+         set_reportPref_to(Ui::Settings::CRASHREPORT_PREFERENCE_ASK);
+     }
+ }
++
++#endif
+
+ #ifndef SNAPSHOT_CONTROLS  // TODO:jameskaye Remove this when Snapshot controls
+                            // are fully enabled
+--- a/android/android-ui/modules/aemu-ext-pages/settings/src/android/skin/qt/extended-pages/settings-page.h
++++ b/android/android-ui/modules/aemu-ext-pages/settings/src/android/skin/qt/extended-pages/settings-page.h
+@@ -72,7 +72,6 @@
+     void on_set_adbPathBox_textEdited(const QString&);
+     void on_set_adbPathButton_clicked();
+     void on_set_themeBox_currentIndexChanged(int index);
+-    void on_set_crashReportPrefComboBox_currentIndexChanged(int index);
+     void on_set_glesBackendPrefComboBox_currentIndexChanged(int index);
+     void on_set_glesApiLevelPrefComboBox_currentIndexChanged(int index);
+     void on_set_guestGlesDriverPrefComboBox_currentIndexChanged(int index);
+--- a/android/emu/crashreport/src/android/crashreport/CrashSytemInit.cpp
++++ b/android/emu/crashreport/src/android/crashreport/CrashSytemInit.cpp
+@@ -11,35 +11,28 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+-#include <functional>
+ #include <map>     // for map
+ #include <memory>  // for unique_ptr
+ #include <string>  // for basic_string, operator<
+ #include <string_view>
+-#include <thread>
+ #include <vector>  // for vector<>::iterator
+
+ #include "absl/strings/match.h"
+ #include "absl/strings/str_cat.h"
+ #include "aemu/base/Compiler.h"  // for DISALLOW_COPY_AND_ASSIGN
+-#include "aemu/base/async/RecurrentTask.h"
+-#include "aemu/base/async/ThreadLooper.h"
+ #include "aemu/base/files/PathUtils.h"      // for pj, PathUtils
+ #include "aemu/base/logging/Log.h"          // for dinfo, dwarning
+ #include "aemu/base/memory/LazyInstance.h"  // for LazyInstance, LAZY_IN...
+ #include "aemu/base/system/Win32UnicodeString.h"
+ #include "android/base/system/System.h"         // for System
+-#include "android/crashreport/CrashConsent.h"   // for CrashReportDatabase
+ #include "android/crashreport/CrashReporter.h"  // for CrashReporter
+ #include "android/crashreport/CrashpadLogSink.h"
+ #include "android/crashreport/HangDetector.h"  // for HangDetector
+-#include "android/crashreport/Uploader.h"
+ #include "android/version.h"                     // for EMULATOR_FULL_VERSION...
+ #include "client/crash_report_database.h"        // for CrashReportDatabase::...
+ #include "client/crashpad_client.h"              // for CrashpadClient
+ #include "client/settings.h"                     // for Settings
+ #include "mini_chromium/base/files/file_path.h"  // for FilePath
+-#include "util/misc/uuid.h"                      // for UUID
+
+ #ifdef _WIN32
+ #include <io.h>
+@@ -48,31 +41,21 @@
+ using android::base::LazyInstance;
+ using android::base::PathUtils;
+ using android::base::pj;
+-using android::base::RecurrentTask;
+ using android::base::System;
+ using crashpad::CrashReportDatabase;
+
+ namespace android {
+ namespace crashreport {
+
+-#ifdef NDEBUG
+-constexpr char CrashURL[] = "https://clients2.google.com/cr/report";
+-#else
+-constexpr char CrashURL[] = "https://clients2.google.com/cr/staging_report";
+-#endif
+ // The crashpad handler binary, as shipped with the emulator.
+ const constexpr char kCrashpadHandler[] = "crashpad_handler";
+
+ class CrashSystem {
+ public:
+-    CrashSystem()
+-        : mClient(new crashpad::CrashpadClient()),
+-          mConsentProvider(consentProvider()) {}
++    CrashSystem() : mClient(new crashpad::CrashpadClient()) {}
+
+     // Gets a handle to single instance of crash reporter
+     static CrashSystem* get();
+-
+-    bool active() const { return mInitialized; }
+
+     bool initialize() {
+         if (mInitialized) {
+@@ -107,23 +90,29 @@
+         args.emplace_back(
+                 absl::StrCat("--monitor-pid=", System::get()->getCurrentProcessId()));
+ #endif
+-        bool active = mClient->StartHandler(
+-                handler_path, mDatabasePath, metrics_path, CrashURL, annotations,
+-               std::move(args) , true, false);
+-
+         mDatabase = CrashReportDatabase::Initialize(mDatabasePath);
+-        mInitialized = active && mDatabase;
+-
+         if (mDatabase && mDatabase->GetSettings()) {
+             mDatabase->GetSettings()->SetUploadsEnabled(false);
+         }
++
++        // An empty server URL disables Crashpad's upload thread.
++        bool active = mClient->StartHandler(handler_path, mDatabasePath, metrics_path, "",
++                                            annotations, std::move(args), true, false);
++        mInitialized = active && mDatabase;
+         if (mInitialized) {
+             CrashReporter::get()->initialize();
++#ifdef _WIN32
++            android::base::Win32UnicodeString path(mDatabasePath.value().c_str());
++            dinfo("Storing crash data in: %s", path.toString());
++#else
++            dinfo("Storing crash data in: %s", mDatabasePath.value());
++#endif
+         }
+
+         return mInitialized;
+     }
+
++#if 0
+     void uploadEntries() {
+         if (!mDatabase || !mInitialized) {
+             dinfo("Crash database unavailable, or not initialized, we will not "
+@@ -230,11 +219,13 @@
+         }
+     }
+
++#endif
++
++private:
+     DISALLOW_COPY_AND_ASSIGN(CrashSystem);
+
+     std::unique_ptr<crashpad::CrashpadClient> mClient;
+     std::unique_ptr<CrashReportDatabase> mDatabase;
+-    std::unique_ptr<CrashConsent> mConsentProvider;
+     ::base::FilePath mDatabasePath;
+     bool mInitialized{false};
+ };
+@@ -243,12 +234,6 @@
+
+ CrashSystem* CrashSystem::get() {
+     return sCrashSystem.ptr();
+-}
+-
+-bool inject_consent_provider(CrashConsent* myProvider) {
+-    auto crashSystem = CrashSystem::get();
+-    crashSystem->setConsentProvider(myProvider);
+-    return crashSystem->initialize();
+ }
+
+ }  // namespace crashreport
+@@ -338,11 +323,4 @@
+
+     return true;
+ }
+-
+-void upload_crashes(void) {
+-    const auto reporter = CrashSystem::get();
+-    if (reporter && reporter->active()) {
+-        reporter->uploadEntries();
+-    }
+ }
+-}
+--- a/android/emu/crashreport/src/android/crashreport/CrashUploadTool.cpp
++++ b/android/emu/crashreport/src/android/crashreport/CrashUploadTool.cpp
+@@ -27,7 +27,6 @@
+ #include "aemu/base/files/PathUtils.h"
+ #include "android/base/system/System.h"
+ #include "android/crashreport/CrashReporter.h"
+-#include "android/crashreport/Uploader.h"
+ #include "base/files/file_path.h"
+ #include "client/annotation.h"
+ #include "client/crash_report_database.h"
+@@ -47,9 +46,6 @@
+ #include "util/file/file_io.h"
+ #include "util/file/file_reader.h"
+ #include "util/misc/uuid.h"
+-#include "util/net/http_headers.h"
+-#include "util/net/http_multipart_builder.h"
+-#include "util/net/http_transport.h"
+
+ #ifdef _MSC_VER
+ #include <io.h>
+@@ -66,7 +62,6 @@
+     bool output_stack_contents;
+     bool dump_file;
+     bool list_reports;
+-    bool upload_reports;
+     bool erase_reports;
+
+     string minidump_file;
+@@ -79,9 +74,6 @@
+ using crashpad::CrashReportDatabase;
+ using crashpad::FileOffset;
+ using crashpad::FileReader;
+-using crashpad::HTTPHeaders;
+-using crashpad::HTTPMultipartBuilder;
+-using crashpad::HTTPTransport;
+ using crashpad::ProcessSnapshotMinidump;
+ using google_breakpad::BasicSourceLineResolver;
+ using google_breakpad::Minidump;
+@@ -90,12 +82,6 @@
+ using google_breakpad::MinidumpThreadList;
+ using google_breakpad::ProcessState;
+ using google_breakpad::SimpleSymbolSupplier;
+-
+-#ifdef NDEBUG
+-#define CRASHURL "https://clients2.google.com/cr/report"
+-#else
+-#define CRASHURL "https://clients2.google.com/cr/staging_report"
+-#endif
+
+ #ifdef _WIN32
+ #define standard_out std::wcout
+@@ -241,7 +227,7 @@
+     fprintf(error ? stderr : stdout,
+             "Usage: %s [options] \n"
+             "\n"
+-            "List, upload and examine emulator related crashdumps.\n"
++            "List and examine local emulator crash dumps.\n"
+             "The database can be found here:\n",
+             argv[0]);
+
+@@ -257,9 +243,6 @@
+             "\n"
+             "  -l                                      List local crash "
+             "reports\n"
+-            "  -u                                      Upload local "
+-            "crash report(s) to " CRASHURL
+-            "\n"
+             "  -e                                      Erase local crash "
+             "report(s)\n"
+             "  -d  <minidump-file> [symbol-path ...]   Process the given "
+@@ -322,6 +305,7 @@
+     return true;
+ }
+
++#if 0
+ static bool UploadCrashReports(
+         std::shared_ptr<CrashReportDatabase> crashDatabase) {
+     std::vector<crashpad::CrashReportDatabase::Report> pendingReports;
+@@ -360,15 +344,16 @@
+     return true;
+ }
+
++#endif
++
+ static void SetupOptions(int argc, const char* argv[], Options* options) {
+     int ch;
+
+     options->machine_readable = false;
+     options->output_stack_contents = false;
+     options->list_reports = false;
+-    options->upload_reports = false;
+-
+-    while ((ch = getopt(argc, (char* const*)argv, "hmeslud")) != -1) {
++
++    while ((ch = getopt(argc, (char* const*)argv, "hmesld")) != -1) {
+         switch (ch) {
+             case 'h':
+                 Usage(argc, argv, false);
+@@ -383,9 +368,6 @@
+             case 'l':
+                 options->list_reports = true;
+                 return;
+-            case 'u':
+-                options->upload_reports = true;
+-                return;
+             case 'm':
+                 options->machine_readable = true;
+                 break;
+@@ -424,8 +406,6 @@
+     bool success = true;
+     if (options.list_reports) {
+         success = ListCrashReports(InitializeCrashDatabase());
+-    } else if (options.upload_reports) {
+-        success = UploadCrashReports(InitializeCrashDatabase());
+     } else if (options.erase_reports) {
+         success = DeleteCrashReports(InitializeCrashDatabase());
+     } else if (options.dump_file) {
+--- a/android/emu/crashreport/include/android/crashreport/crash-initializer.h
++++ b/android/emu/crashreport/include/android/crashreport/crash-initializer.h
+@@ -21,21 +21,10 @@
+ // attaching crash handlers.  Should only be run once at the start of the
+ // program.
+ //
+-// Once you have a UI active to provide consent for uploading of generated
+-// crashes you should make a call to upload_crashes.
+-//
+ // It will:
+ //  - Activate the crash handler
+ //  - Set an attribute containing the launch parameters.
+ bool crashhandler_init(int, char**);
+
+-// This will seek approval from the user for any crash reports
+-// that are stored on the local system that have not yet been
+-// reported to google.
+-//
+-// This should be invoked as soon as the UI has been activated
+-// as this could require user input.
+-void upload_crashes(void);
+-
+ ANDROID_END_HEADER
+
+--- a/android/emu/crashreport/include/android/crashreport/CrashConsent.h
++++ b/android/emu/crashreport/include/android/crashreport/CrashConsent.h
+@@ -47,12 +47,5 @@
+ // Factory that produces a consent provider
+ AEMU_CRASH_API CrashConsent* consentProvider();
+
+-// Inject a crash consent provider into the active crash system.
+-// This will re-initialize the crash system if it has already been initialized.
+-//
+-// This is mainly there to enable unit tests to validate and verify crash
+-// system behavior.
+-bool inject_consent_provider(CrashConsent* myProvider);
+-
+ }  // namespace crashreport
+ }  // namespace android
+--- a/android/emu/crashreport/test/android/crashreport/testing/main-test-crasher.cpp
++++ b/android/emu/crashreport/test/android/crashreport/testing/main-test-crasher.cpp
+@@ -20,7 +20,6 @@
+ #include <cstring>
+ #include <thread>
+
+-#include "android/crashreport/CrashConsent.h"
+ #include "android/crashreport/CrashpadLogSink.h"
+ #include "android/crashreport/crash-initializer.h"
+ #include "aemu/base/logging/LogSeverity.h"
+@@ -28,12 +27,9 @@
+ #ifdef _WIN32
+ #include <windows.h>
+ #else
+-#include <dlfcn.h>
+ #include <stdlib.h>
+ #include <signal.h>
+ #endif
+-
+-using consentProviderFunction = android::crashreport::CrashConsent* (*)(void);
+
+ void crashme(int arg, bool nocrash, int delay_ms) {
+     if (delay_ms) {
+@@ -53,6 +49,7 @@
+     }
+ }
+
++#if 0
+ #ifdef _WIN32
+ typedef HMODULE HandleType;
+ #else
+@@ -88,20 +85,16 @@
+     return true;
+ }
+
++#endif
++
+ /* Main routine */
+ int main(int argc, char** argv) {
+-    const char* dll = nullptr;
+     bool nocrash = false;
+     int delay_ms = 0;
+     int nn;
+     for (nn = 1; nn < argc; nn++) {
+         const char* opt = argv[nn];
+-        if (!strcmp(opt, "-dll")) {
+-            if (nn + 1 < argc) {
+-                nn++;
+-                dll = argv[nn];
+-            }
+-        } else if (!strcmp(opt, "-nocrash")) {
++        if (!strcmp(opt, "-nocrash")) {
+             nocrash = true;
+         } else if (!strcmp(opt, "-delay_ms")) {
+             if (nn + 1 < argc) {
+@@ -109,10 +102,6 @@
+                 delay_ms = atoi(argv[nn]);
+             }
+         }
+-    }
+-
+-    if (dll) {
+-        load_consent_provider(dll);
+     }
+
+     base_configure_logs(LoggingFlags::kLogDefaultOptions);
+--- a/android/emu/crashreport/CMakeLists.txt
++++ b/android/emu/crashreport/CMakeLists.txt
+@@ -9,7 +9,6 @@
+   DEPS android-emu-base
+        android-emu-base-headers
+        android-emu-crashreport
+-       android-emu-crashreport-uploader
+        android-emu-files
+        android-emu-utils
+        crashpad_client
+@@ -52,6 +51,7 @@
+ target_compile_options(android-emu-crashreport PRIVATE -Wno-extern-c-compat
+                        PUBLIC -Wno-macro-redefined)
+
++#[[
+ # This file defines emulator crash service
+ android_add_library(
+   TARGET android-emu-crashreport-consent-ui
+@@ -79,6 +79,8 @@
+                            PUBLIC include)
+ target_compile_options(android-emu-crashreport-consent-ui
+                        PRIVATE -Wno-extern-c-compat)
++
++]]
+
+ android_add_library(
+   TARGET android-emu-crashreport-consent-no-ui
+@@ -110,6 +112,7 @@
+ target_include_directories(android-emu-crashreport-consent-never PRIVATE src
+                            PUBLIC include)
+
++#[[
+ # This one can be used for unit tests.
+ android_add_library(
+   TARGET android-emu-crashreport-consent-always
+@@ -133,6 +136,8 @@
+   SRC android/crashreport/CrashUploader.cpp
+   DEPS android-emu-crashreport crashpad_handler_lib crashpad_snapshot)
+
++]]
++
+ android_add_executable(
+   TARGET crashreport INSTALL .
+   LICENSE Apache-2.0 SOURCE_DIR
+@@ -141,8 +146,6 @@
+   DEPS android-emu-base
+        android-emu-base-logging
+        android-emu-crashreport
+-       android-emu-crashreport-consent-always
+-       android-emu-crashreport-uploader
+        breakpad_common
+        breakpad_processor
+        crashpad_handler_lib
+--- a/android/build/cmake/android.cmake
++++ b/android/build/cmake/android.cmake
+@@ -1608,7 +1608,6 @@
+               ${WINDOWS_LAUNCHER}
+               android-emu-wear # vl.c directly refers to wear!
+               android-emu-crash-initializer
+-              android-emu-crashreport-consent-ui
+               aemu-ui-qt
+               aemu-ui-common
+               aemu-ui-qt)
+@@ -1639,7 +1638,6 @@
+               emulator-libusb
+               android-emu-wear # vl.c directly refers to wear!
+               android-emu-crash-initializer
+-              android-emu-crashreport-consent-no-ui
+               aemu-ui-window
+               aemu-ui-common
+               aemu-ui-headless)
+--- a/android-qemu2-glue/main.cpp
++++ b/android-qemu2-glue/main.cpp
+@@ -3309,9 +3309,6 @@
+             adbInterface->setCustomAdbPath(opts->adb_path);
+         }
+
+-        // We have a UI, so we can ask for consent for existing crashreports
+-        upload_crashes();
+-
+         if (opts->ui_only) {
+             // UI only. emulator_initUserInterface() is done, so we're done.
+             return 0;
+--- a/android/emu/cmdline/include/android/cmdline-options.h
++++ b/android/emu/cmdline/include/android/cmdline-options.h
+@@ -395,9 +395,8 @@
+ OPT_PARAM(fishtank, "<discovery_file>", "The fishtank ui for emulator <discovery_file>")
+
+ OPT_PARAM(crash_report_mode,
+-          "<option list>",
+-          "Override crash reporting mode. Available options: disabled, never, "
+-          "always, ask")
++          "disabled",
++          "Disable local crash dump collection")
+
+ OPT_FLAG (no_display_layout, "Disable display layout from the environment configuration." )
+
+--- a/android/emu/cmdline/src/android/help.c
++++ b/android/emu/cmdline/src/android/help.c
+@@ -2155,8 +2155,7 @@
+ }
+
+ static void help_crash_report_mode(stralloc_t* out) {
+-    PRINTF("  Override crash reporting mode. Available options: disabled, "
+-           "never, always, ask\n");
++    PRINTF("  Set to disabled to turn off local crash dump collection.\n");
+ }
+
+ static void help_no_display_layout(stralloc_t* out) {
