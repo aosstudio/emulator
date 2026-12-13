@@ -1,0 +1,89 @@
+Open the canonical Emulator documentation and prefill the AOSStudio issue form.
+
+--- a/android/android-ui/modules/aemu-ext-pages/help/src/android/skin/qt/extended-pages/help-page.cpp
++++ b/android/android-ui/modules/aemu-ext-pages/help/src/android/skin/qt/extended-pages/help-page.cpp
+@@ -23,18 +23,17 @@
+ #include <QIODevice>         // for QIODevice
+ #include <QKeySequence>      // for QKeySequence
+ #include <QPlainTextEdit>    // for QPlainTextEdit
++#include <QSysInfo>          // for QSysInfo
+ #include <QTableWidget>      // for QTableWidget
+ #include <QTableWidgetItem>  // for QTableWidgetItem
+ #include <QTextStream>       // for QTextStream
+ #include <QThread>           // for QThread
+ #include <QUrl>              // for QUrl
+-#include <string>            // for basic_string, ope...
+ #include <utility>           // for pair
+
+ #include "android/android.h"                     // for android_serial_nu...
+ #include "android/avd/info.h"                    // for avdInfo_getApiLevel
+ #include "aemu/base/Optional.h"               // for Optional
+-#include "aemu/base/Uri.h"                    // for Uri
+ #include "aemu/base/Version.h"                // for Version
+ #include "android/base/system/System.h"          // for System
+ #include "android/cmdline-option.h"              // for android_cmdLineOptions
+@@ -48,19 +47,12 @@
+ class QTableWidget;
+ class QWidget;
+
+-using android::base::Uri;
+-
+ static const char DOCS_URL[] =
+-        "http://developer.android.com/r/studio-ui/emulator.html";
++        "https://developer.android.com/studio/run/emulator";
+
+ static const char SEND_FEEDBACK_URL[] =
+-        "https://issuetracker.google.com/issues/new"
+-        "?component=192708&description=%s&template=840533";
+-
+-static const char FEATURE_REQUEST_TEMPLATE[] =
+-        R"(Feature Request:
++        "https://github.com/aosstudio/emulator/issues/new?body=";
+
+-Use Case or Problem this feature helps you with:)";
+ HelpPage::HelpPage(QWidget* parent)
+     : QWidget(parent),
+       mUi(new Ui::HelpPage),
+@@ -72,7 +64,6 @@
+
+     initializeController();
+     HelpSystemInfo sysInfo = mController->getSystemInfo();
+-    mFeedbackReport = sysInfo.feedbackReport;
+
+     auto verStr = !sysInfo.emulatorVersion.empty()
+             ? QString::fromStdString(sysInfo.emulatorVersion)
+@@ -202,12 +193,18 @@
+
+ void HelpPage::on_help_sendFeedback_clicked() {
+     mHelpTracker->increment("FEEDBACK");
+-    std::string encodedArgs = Uri::FormatEncodeArguments(
+-            SEND_FEEDBACK_URL,
+-            mFeedbackReport + FEATURE_REQUEST_TEMPLATE);
+-    QUrl url(QString::fromStdString(encodedArgs));
+-    if (url.isValid())
+-        QDesktopServices::openUrl(url);
++    const auto body =
++        QStringLiteral(
++            "### Environment\n\n"
++            "- Emulator version: %1\n"
++            "- Android version: %2\n"
++            "- Host: %3 (%4)\n\n"
++            "### Steps to reproduce\n\n"
++            "### Expected behavior\n\n"
++            "### Actual behavior\n")
++            .arg(mUi->help_versionBox->toPlainText(), mUi->help_androidVersionBox->toPlainText(),
++                 QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture());
++    QDesktopServices::openUrl(QUrl::fromEncoded(SEND_FEEDBACK_URL + QUrl::toPercentEncoding(body)));
+ }
+
+ void HelpPage::initializeController() {
+--- a/android/android-ui/modules/aemu-ext-pages/help/src/android/skin/qt/extended-pages/help-page.h
++++ b/android/android-ui/modules/aemu-ext-pages/help/src/android/skin/qt/extended-pages/help-page.h
+@@ -59,7 +59,6 @@
+     std::unique_ptr<Ui::HelpPage> mUi;
+     std::shared_ptr<UiEventTracker> mHelpTracker;
+     std::unique_ptr<HelpController> mController;
+-    std::string mFeedbackReport;
+ };
+
+ class LatestVersionLoadTask : public QObject {

@@ -40,7 +40,8 @@ for change in optional-bundled-demo-assets guard-tcmalloc-packaging linux-util-l
     memory-watch-stdint linux-native-driver-cxx-runtime qemu-device-tree-source-libfdt \
     netsim-os-utils-stdint headless-pulse-const-signatures \
     qemu-guard-optional-tcmalloc-hooks system-shared-libunwind \
-    deterministic-license-notices qemu-native-arm64 qemu-trace-header-suffix system-shared-libvpx; do
+    deterministic-license-notices qemu-native-arm64 qemu-trace-header-suffix system-shared-libvpx \
+    qemu-help-links; do
     patch -t -p1 -d "$qemu" < "$root/patches/$change.patch"
 done
 if [[ $EMU_HOST == *-macos ]]; then
