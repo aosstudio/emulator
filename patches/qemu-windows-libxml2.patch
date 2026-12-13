@@ -1,0 +1,14 @@
+Carry the Windows bcrypt dependency of the static libxml2 library.
+
+--- a/android/build/cmake/config/emu-libxml2-config.cmake
++++ b/android/build/cmake/config/emu-libxml2-config.cmake
+@@ -61,5 +61,9 @@
+   NOTICE "https://github.com/GNOME/libxml2/blob/mainline/Copyright"
+   LICENSE MIT)
+ 
++if(WINDOWS)
++  target_link_libraries(LibXml2::LibXml2 INTERFACE bcrypt)
++endif()
++
+ 
+ #

@@ -6,7 +6,7 @@ cd "$root"
 umask 022
 component=$1
 case "$component" in
-    qt | netsim | firmware | package) build_script=$component ;;
+    qt | netsim | firmware | package | windows-host-libraries) build_script=$component ;;
     graphics-angle | graphics-swiftshader-gles | graphics-swiftshader-vulkan | graphics-vulkan | graphics-mesa)
         build_script=graphics
         ;;
@@ -42,6 +42,9 @@ if [[ $EMU_HOST == *-macos ]]; then
     EMU_TAR=gtar
     export EMU_MAC_ARCH MACOSX_DEPLOYMENT_TARGET=12.0 ZERO_AR_DATE=1
     export CC=clang CXX=clang++
+elif [[ $EMU_HOST == *-windows ]]; then
+    EMU_HOST_TAG="windows-$EMU_ARCH"
+    export CC=${CC:-clang-cl.exe} CXX=${CXX:-clang-cl.exe}
 else
     mkdir -p "$EMU_COMPONENTS"
     filesystem=$(stat -f -c %T out)
@@ -58,13 +61,18 @@ export EMU_WORK TMPDIR
 EMU_WORK=$(mktemp -d "$root/out/$component.XXXXXXXX")
 TMPDIR="$EMU_WORK/tmp"
 mkdir -p "$TMPDIR"
-SOURCE_DATE_EPOCH=$(jq -er '.source_date_epoch' locks/sources.json)
+SOURCE_DATE_EPOCH=$("${PYTHON:-python3}" -c 'import sys; sys.path.insert(0, "scripts"); from inputs import source_epoch; print(source_epoch())')
 export SOURCE_DATE_EPOCH LC_ALL=C TZ=UTC "GIT_CEILING_DIRECTORIES=$EMU_WORK"
 case "$component" in
     qt | graphics-* | package)
         host_flags="-ffile-prefix-map=$EMU_WORK=/usr/src/aosstudio-emulator"
         if [[ $EMU_HOST == *-macos ]]; then
             host_flags="-arch $EMU_MAC_ARCH $host_flags"
+        elif [[ $EMU_HOST == *-windows ]]; then
+            host_flags="-ffile-prefix-map=$(cygpath -m "$EMU_WORK")=/usr/src/aosstudio-emulator"
+            if [[ $component != graphics-mesa ]]; then
+                host_flags="/clang:$host_flags"
+            fi
         elif [[ $EMU_ARCH == x86_64 ]]; then
             host_flags="-march=x86-64 $host_flags"
         fi

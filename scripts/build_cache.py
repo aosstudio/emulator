@@ -19,6 +19,7 @@ COMPONENTS = (
     "graphics-swiftshader-vulkan",
     "graphics-vulkan",
     "graphics-mesa",
+    "windows-host-libraries",
 )
 OUT = ROOT / "out"
 
@@ -33,6 +34,7 @@ def archive_path(stage: str, host: str) -> Path:
 
 def cache_name(stage: str, host: str, archive: Path) -> str:
     macos = host.endswith("-macos")
+    windows = host.endswith("-windows")
     graphics = stage.startswith("graphics-")
     recipe = "graphics" if graphics else stage
     files = [
@@ -52,12 +54,17 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
     sources: dict[str, object] = json.loads((ROOT / "locks/sources.json").read_text())
     inputs = {"source_date_epoch": sources["source_date_epoch"]}
     patches = ROOT / "patches"
+    if windows:
+        files.extend(
+            ROOT / path
+            for path in ("ci/windows-env.ps1", "locks/windows-toolchains.tsv")
+        )
     if stage == "firmware":
         files.append(ROOT / "locks/firmware.json")
     elif stage == "qt":
         inputs["qt"] = sources["qt"]
         files.append(ROOT / "locks/qt-runtime.tsv")
-        if macos:
+        if macos or windows:
             files.extend(patches.glob("qt-*.patch"))
     elif stage == "netsim":
         inputs.update(
@@ -68,10 +75,17 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
         files.append(ROOT / "scripts/glib-musl-config.sh")
         files.extend(patches.glob("netsim-*.patch"))
         files.extend(patches.glob("rules-rust-*.patch"))
+    elif stage == "windows-host-libraries":
+        inputs["windows-host-libraries"] = sources["windows-host-libraries"]
+        files.append(ROOT / "scripts/windows-vpx-options.py")
+        files.extend(patches.glob("e2fsprogs-windows-*.patch"))
     elif graphics:
         files.append(ROOT / "locks/graphics.json")
         if stage == "graphics-mesa" and host.endswith("-musl"):
             files.extend(patches.glob("mesa-*.patch"))
+        if stage == "graphics-mesa" and windows:
+            inputs["mesa-windows"] = sources[f"mesa-windows-{host.split('-')[0]}"]
+            files.append(ROOT / "scripts/build-mesa-windows.sh")
         if stage == "graphics-vulkan" and host == "aarch64-macos":
             inputs["macos_moltenvk"] = sources["macos_moltenvk"]
             inputs["macos_vulkan_drivers"] = sources["macos_vulkan_drivers"]
@@ -100,19 +114,28 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
         platform_recipe = (
             "darwin-system-deps.cmake" if macos else "linux-system-deps.cmake"
         )
+        if windows:
+            platform_recipe = "windows-system-deps.cmake"
+            files.append(ROOT / "scripts/build-package-windows.sh")
         files.extend(
             ROOT / "scripts" / name
             for name in ("glib-musl-config.sh", platform_recipe, "package.py")
         )
         files.extend(patches.glob("*.patch"))
+        if host == "aarch64-windows":
+            files.extend((patches / "windows-arm64").glob("*.patch"))
         files.append(archive_path("firmware", host))
-        files.extend(
-            archive_path(component, host)
-            for component in COMPONENTS
-            if component != "graphics-mesa" or not macos
-        )
+        components = set(COMPONENTS)
+        if macos:
+            components.remove("graphics-mesa")
+        if not windows:
+            components.remove("windows-host-libraries")
+        files.extend(archive_path(component, host) for component in sorted(components))
     records = {path.relative_to(ROOT).as_posix(): sha256_file(path) for path in files}
-    toolchain = os.environ["DEVELOPER_DIR" if macos else "HOST_IMAGE"]
+    if windows:
+        toolchain = os.environ["RUNNER_OS"] + ":" + os.environ["ImageVersion"]
+    else:
+        toolchain = os.environ["DEVELOPER_DIR" if macos else "HOST_IMAGE"]
     key = json.dumps([toolchain, inputs, records], sort_keys=True)
     return f"{sha256(key.encode()).hexdigest()}-{archive.name}"
 

@@ -1,0 +1,16 @@
+Use the ARM64 performance counter intrinsic for the Windows ARM64 build.
+
+https://swiftshader-review.googlesource.com/c/SwiftShader/+/23508
+https://crbug.com/893460
+
+--- a/src/Common/Timer.cpp
++++ b/src/Common/Timer.cpp
+@@ -59,7 +59,7 @@
+ 	int64_t Timer::ticks()
+ 	{
+ 		#if defined(_WIN32)
+-			return __rdtsc();
++			return _ReadStatusReg(ARM64_PMCCNTR_EL0);
+ 		#elif defined(__i386__) || defined(__x86_64__)
+ 			int64_t tsc;
+ 			__asm volatile("rdtsc": "=A" (tsc));

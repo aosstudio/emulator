@@ -14,6 +14,9 @@ if [[ $EMU_HOST == *-macos ]]; then
     for change in qt-libpng-macos-fp-header qt-macos-no-agl; do
         patch -t -p1 -d "$sources/qtbase" < "patches/$change.patch"
     done
+elif [[ $EMU_HOST == *-windows ]]; then
+    patch --batch --forward --fuzz=0 -p1 -d "$sources/qtbase" \
+        < patches/qt-windows-standard-iterators.patch
 fi
 common=(
     -GNinja -DCMAKE_BUILD_TYPE=Release
@@ -35,6 +38,15 @@ if [[ $EMU_HOST == *-macos ]]; then
     # Use the installed relative RPATH at link time so it also determines the UUID.
     base_options=(-DFEATURE_xcb=OFF -DFEATURE_framework=OFF -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON)
     platform_plugin=libqcocoaAndroidEmu.dylib
+elif [[ $EMU_HOST == *-windows ]]; then
+    common+=(
+        -DCMAKE_BUILD_TYPE=MinSizeRel
+        "-DCMAKE_C_COMPILER_TARGET=$EMU_ARCH-pc-windows-msvc"
+        "-DCMAKE_CXX_COMPILER_TARGET=$EMU_ARCH-pc-windows-msvc"
+    )
+    # Use the Windows SDK's Schannel backend on every build host.
+    base_options=(-DFEATURE_xcb=OFF -DINPUT_openssl=no)
+    platform_plugin=qwindowsAndroidEmu.dll
 else
     # Qt prefers static Zstd. Keep its symbols private to Qt so the Mesa
     # drivers resolve their own Zstd symbols when they share the process.
@@ -53,7 +65,9 @@ cmake -S "$sources/qtbase" -B "$work/qtbase" "${common[@]}" \
 cmake --build "$work/qtbase" --parallel "$jobs"
 DESTDIR="$destdir" cmake --install "$work/qtbase" --strip
 modules=(qtsvg qtimageformats)
-if [[ $EMU_HOST != *-macos ]]; then
+if [[ $EMU_HOST == *-windows ]]; then
+    export PATH="$install/bin:$PATH"
+elif [[ $EMU_HOST == *-linux-* ]]; then
     modules+=(qtwayland)
     # qtwaylandscanner links the freshly staged QtCore before installation.
     export LD_LIBRARY_PATH="$install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -63,7 +77,7 @@ for module in "${modules[@]}"; do
     if [[ $module == qtwayland ]]; then
         options+=(-DFEATURE_wayland_client=ON -DFEATURE_wayland_server=OFF -DFEATURE_wayland_egl=ON)
     fi
-    if [[ "$module" = qtimageformats && $EMU_HOST != *-macos ]]; then
+    if [[ "$module" = qtimageformats && $EMU_HOST == *-linux-* ]]; then
         options+=(-DINPUT_tiff=system -DINPUT_webp=system)
         if [[ -n "$overlay" ]]; then
             options+=(-DCMAKE_DISABLE_FIND_PACKAGE_WebP=ON)
@@ -85,7 +99,11 @@ if [[ $EMU_HOST == *-macos ]]; then
         "$install/bin/qt-cmake" "$install/libexec/qt-cmake-private"
 fi
 for tool in moc uic rcc; do
-    "$install/libexec/$tool" --version
+    if [[ $EMU_HOST == *-windows && -f "$install/bin/$tool.exe" ]]; then
+        "$install/bin/$tool.exe" --version
+    else
+        "$install/libexec/$tool" --version
+    fi
 done
 test -f "$install/include/QtGui/6.5.3/QtGui/private/qkeymapper_p.h"
 test -f "$install/plugins/platforms/$platform_plugin"

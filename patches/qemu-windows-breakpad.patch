@@ -1,0 +1,13 @@
+Declare the ATL dependency of the Windows Breakpad symbol uploader.
+
+--- a/android/third_party/breakpad/CMakeLists.txt
++++ b/android/third_party/breakpad/CMakeLists.txt
+@@ -440,7 +440,7 @@
+   # windows version.
+   android_target_link_libraries2(
+     TARGET sym_upload WINDOWS PRIVATE dbghelp::dbghelp diaguids::diaguids
+-                                      mincore::mincore)
++                                      mincore::mincore atls::atls)
+   android_target_link_libraries2(
+     TARGET sym_upload DARWIN PRIVATE "-framework Foundation"
+                                      "-framework CoreFoundation")

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tarfile
@@ -33,6 +34,7 @@ HOST_LOADERS = {
 
 class Verification(TypedDict):
     sdk_source: Input
+    windows_sdk_source: Input
     sdk: dict[str, ReleaseAsset]
     jdk: dict[str, ReleaseAsset]
     guest_kernel: dict[str, ReleaseAsset]
@@ -68,8 +70,9 @@ def add_emulator(feed: Path, archive: Path, host: str) -> None:
         ET.SubElement(complete, "size").text = str(archive.stat().st_size)
         ET.SubElement(complete, "checksum", type="sha1").text = digest
         ET.SubElement(complete, "url").text = archive.name
+        system = host.split("-", maxsplit=2)[1]
         ET.SubElement(choice, "host-os").text = (
-            "macosx" if host.endswith("-macos") else "linux"
+            "macosx" if system == "macos" else system
         )
         # SDK Manager reports the physical ARM CPU when running under Rosetta.
         if host != "x86_64-macos":
@@ -79,7 +82,11 @@ def add_emulator(feed: Path, archive: Path, host: str) -> None:
 
 def install(work: Path, archive: Path, sdk: ReleaseAsset, jdk: ReleaseAsset) -> Path:
     host = host_triplet()
-    source_archive = CACHE / "sdk-source.tar.gz"
+    source_archive = CACHE / (
+        "sdk-source-windows.tar.gz"
+        if host.endswith("-windows")
+        else "sdk-source.tar.gz"
+    )
     with tarfile.open(source_archive) as bundle:
         bundle.extractall(work, filter="data")
     (source,) = work.glob("sdk-*")
@@ -95,7 +102,8 @@ def install(work: Path, archive: Path, sdk: ReleaseAsset, jdk: ReleaseAsset) -> 
     with ZipFile(feed / manager_asset) as bundle:
         bundle.extractall(work / "bootstrap")
     manager = work / "bootstrap/cmdline-tools"
-    (manager / "bin/sdkmanager").chmod(0o755)
+    if not host.endswith("-windows"):
+        (manager / "bin/sdkmanager").chmod(0o755)
     destination = work / "installed"
     interpreter = [sys.executable]
     if sys.platform == "darwin":
@@ -286,6 +294,32 @@ def boot(work: Path, emulator: Path, kernel_archive: Path, arch: str) -> None:
 
 def check_host_binaries(emulator: Path, host: str) -> None:
     arch = host.split("-", 1)[0]
+    if host.endswith("-windows"):
+        pe_machine = {"x86_64": 0x8664, "aarch64": 0xAA64}[arch]
+        runtime = ("msvcp140.dll", "vcruntime140.dll")
+        binaries = (
+            "emulator.exe",
+            "emulator-check.exe",
+            "qemu-img.exe",
+            f"qemu/windows-{arch}/qemu-system-aarch64-headless.exe",
+            "lib64/gles_swiftshader/libEGL.dll",
+            "lib64/vulkan/vk_swiftshader.dll",
+            "lib64/vulkan/libvulkan_lvp.dll",
+            *runtime,
+            *(f"qemu/windows-{arch}/{dll}" for dll in runtime),
+        )
+        for binary in binaries:
+            path = emulator / binary
+            with path.open("rb") as stream:
+                header = stream.read(64)
+                if len(header) != 64 or header[:2] != b"MZ":
+                    raise ValueError(f"Invalid DOS header in {path}")
+                pe_offset = struct.unpack_from("<I", header, 60)[0]
+                stream.seek(pe_offset)
+                pe = stream.read(6)
+                if pe != b"PE\0\0" + struct.pack("<H", pe_machine):
+                    raise ValueError(f"Unexpected Windows PE machine in {path}")
+        return
     if host.endswith("-macos"):
         mach_o = []
         for path in sorted(emulator.rglob("*")):
@@ -404,10 +438,14 @@ def main() -> None:
     sdk, jdk = inputs["sdk"][host], inputs["jdk"][host]
     assets = [sdk, jdk]
     macos = host.endswith("-macos")
-    if not macos:
+    windows = host.endswith("-windows")
+    if not macos and not windows:
         assets.append(inputs["guest_kernel"][arch])
+    sdk_source = CACHE / (
+        "sdk-source-windows.tar.gz" if windows else "sdk-source.tar.gz"
+    )
     fetch_all(
-        [(CACHE / "sdk-source.tar.gz", inputs["sdk_source"])]
+        [(sdk_source, inputs["windows_sdk_source" if windows else "sdk_source"])]
         + [(CACHE / entry["name"], entry) for entry in assets]
     )
     work = Path(mkdtemp(prefix="verify.", dir=OUT))
@@ -429,9 +467,14 @@ def main() -> None:
         if path.stat().st_size == 0:
             raise ValueError(f"Empty virtual scene resource: {path}")
     check_host_binaries(emulator, host)
-    environment = os.environ | {"HOME": str(work), "ANDROID_HOME": str(emulator.parent)}
+    environment = os.environ | {
+        "HOME": str(work),
+        "ANDROID_HOME": str(emulator.parent),
+        "ANDROID_USER_HOME": str(work),
+    }
+    suffix = ".exe" if windows else ""
     version = subprocess.check_output(
-        [emulator / "emulator", "-version"],
+        [emulator / f"emulator{suffix}", "-version"],
         env=environment,
         text=True,
         stderr=subprocess.STDOUT,
@@ -439,24 +482,33 @@ def main() -> None:
     if VERSION not in version:
         raise ValueError(f"Unexpected launcher version: {version}")
     print(version.splitlines()[0], flush=True)
-    qemu_img = emulator / "qemu-img"
+    qemu_img = emulator / f"qemu-img{suffix}"
     image = work / "probe.qcow2"
     subprocess.run([qemu_img, "create", "-f", "qcow2", image, "8M"], check=True)
     subprocess.run([qemu_img, "check", image], check=True)
-    if macos:
+    if windows or macos:
         subprocess.run(
-            [emulator / "emulator", "-list-avds"], env=environment, check=True
+            [emulator / f"emulator{suffix}", "-list-avds"], env=environment, check=True
         )
         guests = ("aarch64",) if arch == "aarch64" else ("x86_64", "aarch64")
         for guest in guests:
             for suffix in ("", "-headless"):
+                backend_env = environment
+                if windows:
+                    # The launcher normally supplies the bundled DLL search paths.
+                    lib64 = emulator / "lib64"
+                    paths = [lib64 / "qt" / "lib"] if not suffix else []
+                    paths.extend((lib64 / "vulkan", lib64 / "gles_swiftshader", lib64))
+                    backend_env = environment | {
+                        "PATH": os.pathsep.join((*map(str, paths), environment["PATH"]))
+                    }
                 backend = (
                     emulator
                     / "qemu"
-                    / f"darwin-{arch}"
-                    / f"qemu-system-{guest}{suffix}"
+                    / f"{'windows' if windows else 'darwin'}-{arch}"
+                    / f"qemu-system-{guest}{suffix}{'.exe' if windows else ''}"
                 )
-                subprocess.run([backend, "-version"], env=environment, check=True)
+                subprocess.run([backend, "-version"], env=backend_env, check=True)
     else:
         boot(work, emulator, CACHE / inputs["guest_kernel"][arch]["name"], arch)
 

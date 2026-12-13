@@ -1,0 +1,15 @@
+Keep C preprocessor definitions out of the native ARM assembler's command line.
+
+https://fuchsia.googlesource.com/third_party/cmake/+/c34ef6c92281d71313345763e876352affca5176
+
+--- a/loader/CMakeLists.txt
++++ b/loader/CMakeLists.txt
+@@ -140,6 +140,8 @@
+                 set(ASM_FAILURE_MSG ${ARMASM_CMAKE_FAILURE_MSG})
+             else()
+                 enable_language(ASM_MARMASM)
++                string(REPLACE " <DEFINES>" "" CMAKE_ASM_MARMASM_COMPILE_OBJECT
++                    "${CMAKE_ASM_MARMASM_COMPILE_OBJECT}")
+                 set(LOADER_ASM_DIALECT "MARMASM")
+             endif()
+         else()

@@ -1,0 +1,85 @@
+Use the locally built Qt 6 runtime and its packaged plugins on Windows.
+
+--- a/android/build/cmake/config/emu-qt5-config.cmake
++++ b/android/build/cmake/config/emu-qt5-config.cmake
+@@ -250,18 +250,7 @@
+       -lQt${QT_VERSION_MAJOR}WebEngineWidgets${QT_LIBINFIX}
+       -lQt${QT_VERSION_MAJOR}WebSockets)
+ elseif(WINDOWS_MSVC_X86_64)
+-  # On Windows, Qt provides us with a qtmain.lib which helps us write a cross-
+-  # platform main() function (because WinMain() is the entry point to a GUI
+-  # application on Windows). Exactly how qtmain does this is it defines
+-  # WinMain() for us, and inside WinMain(), it calls a function that we provide.
+-  # For mingw, this function is qMain(), and for msvc, it's just main() (see qt-
+-  # src/.../qtmain_lib.cpp for more info). So, in short, for msvc, qtmain.lib
+-  # --> WinMain() --> main() --> qt_main() and for mingw, qtmain.a --> WinMain()
+-  # --> qMain() --> qt_main()
+-  #
+-  # Clang/VS doesn't support linking directly to dlls. We linking to the import
+-  # libraries instead (.lib).
+-  set(QT5_LIBRARIES ${PREBUILT_ROOT}/lib/qtmain.lib)
++  set(QT5_LIBRARIES ${PREBUILT_ROOT}/lib/Qt6EntryPointAndroidEmu.lib)
+   set(QT5_LINK_PATH "")
+   # Obtained by running ListDlls.exe from sysinternals tool
+   set(QT5_SHARED_DEPENDENCIES
+@@ -271,27 +260,13 @@
+       ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}Widgets${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}Widgets${QT_LIBINFIX}.dll;
+       ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}Network${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}Network${QT_LIBINFIX}.dll;
+       ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}OpenGL${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}OpenGL${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}Qml${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}Qml${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}Positioning${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}Positioning${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}QmlModels${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}QmlModels${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}Quick${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}Quick${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}QuickWidgets${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}QuickWidgets${QT_LIBINFIX}.dll;
+       ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}SvgWidgets${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}SvgWidgets${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}WebChannel${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}WebChannel${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}WebEngineCore${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}WebEngineCore${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}WebEngineWidgets${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}WebEngineWidgets${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/bin/Qt${QT_VERSION_MAJOR}WebSockets${QT_LIBINFIX}.dll>lib64/qt/lib/Qt${QT_VERSION_MAJOR}WebSockets${QT_LIBINFIX}.dll;
+       ${PREBUILT_ROOT}/plugins/platforms/qwindows${QT_LIBINFIX}.dll>lib64/qt/plugins/platforms/qwindows${QT_LIBINFIX}.dll;
+       ${PREBUILT_ROOT}/plugins/iconengines/qsvgicon${QT_LIBINFIX}.dll>lib64/qt/plugins/iconengines/qsvgicon${QT_LIBINFIX}.dll;
+       ${PREBUILT_ROOT}/plugins/imageformats/qgif${QT_LIBINFIX}.dll>lib64/qt/plugins/imageformats/qgif${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/plugins/imageformats/qicns${QT_LIBINFIX}.dll>lib64/qt/plugins/imageformats/qicns${QT_LIBINFIX}.dll;
+       ${PREBUILT_ROOT}/plugins/imageformats/qico${QT_LIBINFIX}.dll>lib64/qt/plugins/imageformats/qico${QT_LIBINFIX}.dll;
+       ${PREBUILT_ROOT}/plugins/imageformats/qjpeg${QT_LIBINFIX}.dll>lib64/qt/plugins/imageformats/qjpeg${QT_LIBINFIX}.dll;
+       ${PREBUILT_ROOT}/plugins/imageformats/qsvg${QT_LIBINFIX}.dll>lib64/qt/plugins/imageformats/qsvg${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/plugins/imageformats/qtga${QT_LIBINFIX}.dll>lib64/qt/plugins/imageformats/qtga${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/plugins/imageformats/qtiff${QT_LIBINFIX}.dll>lib64/qt/plugins/imageformats/qtiff${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/plugins/imageformats/qwbmp${QT_LIBINFIX}.dll>lib64/qt/plugins/imageformats/qwbmp${QT_LIBINFIX}.dll;
+-      ${PREBUILT_ROOT}/plugins/imageformats/qwebp${QT_LIBINFIX}.dll>lib64/qt/plugins/imageformats/qwebp${QT_LIBINFIX}.dll;
+   )
+ 
+   add_qt_shared_lib(Core "${PREBUILT_ROOT}/lib/Qt${QT_VERSION_MAJOR}Core${QT_LIBINFIX}.lib" "")
+@@ -303,8 +278,11 @@
+   add_qt_shared_lib(SvgWidgets "${PREBUILT_ROOT}/lib/Qt${QT_VERSION_MAJOR}SvgWidgets${QT_LIBINFIX}.lib"
+                     "Qt${QT_VERSION_MAJOR}::Widgets")
+ 
++  add_qt_shared_lib(OpenGL "${PREBUILT_ROOT}/lib/Qt${QT_VERSION_MAJOR}OpenGL${QT_LIBINFIX}.lib"
++                    "Qt${QT_VERSION_MAJOR}::Gui")
+   add_qt_shared_lib(Network "${PREBUILT_ROOT}/lib/Qt${QT_VERSION_MAJOR}Network${QT_LIBINFIX}.lib"
+                     "Qt${QT_VERSION_MAJOR}::Core")
++#[=[
+   add_qt_shared_lib(Qml "${PREBUILT_ROOT}/lib/Qt${QT_VERSION_MAJOR}Qml${QT_LIBINFIX}.lib"
+                     "Qt${QT_VERSION_MAJOR}::Network")
+   add_qt_shared_lib(
+@@ -341,6 +319,7 @@
+     # translations
+     ${PREBUILT_ROOT}/translations/qtwebengine_locales/*.pak>>lib64/qt/bin/qtwebengine_locales
+   )
++]=]
+ elseif(LINUX)
+   set(QT5_LIBRARIES -L${PREBUILT_ROOT}/lib ${QT5_LIBRARIES})
+   # LD_DEBUG=libs ./emulator @P_64 2>&1 | grep qt | grep init
+@@ -460,8 +439,12 @@
+ 
+ endif()
+ 
++if(WINDOWS_MSVC_X86_64)
++  list(APPEND QT5_LIBRARIES Qt6::Widgets Qt6::Gui Qt6::Core Qt6::Svg Qt6::SvgWidgets Qt6::Network Qt6::OpenGL)
++else()
+ set(QT5_LIBRARIES ${QT5_LIBRARIES} -lQt${QT_VERSION_MAJOR}Widgets${QT_LIBINFIX} -lQt${QT_VERSION_MAJOR}Gui${QT_LIBINFIX}
+                   -lQt${QT_VERSION_MAJOR}Core${QT_LIBINFIX} -lQt${QT_VERSION_MAJOR}Svg${QT_LIBINFIX} -lQt${QT_VERSION_MAJOR}SvgWidgets${QT_LIBINFIX})
++endif()
+ 
+ set(PACKAGE_EXPORT
+     QT5_INCLUDE_DIR

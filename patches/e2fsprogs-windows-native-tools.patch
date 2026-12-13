@@ -1,0 +1,514 @@
+Build the emulator filesystem tools with native Windows file and CRT operations.
+
+--- a/debugfs/journal.c
++++ b/debugfs/journal.c
+@@ -418,7 +418,7 @@
+ 		}
+ 
+ 		jfs_debug(1, "Using journal file %s\n", journal_name);
+-		io_ptr = unix_io_manager;
++		io_ptr = default_io_manager;
+ 	}
+ 
+ #if 0
+--- a/e2fsck/e2fsck.h
++++ b/e2fsck/e2fsck.h
+@@ -145,7 +145,6 @@
+ 
+ struct encrypted_file_info;
+ 
+-#define RESOURCE_TRACK
+ 
+ #ifdef RESOURCE_TRACK
+ /*
+--- a/e2fsck/ehandler.c
++++ b/e2fsck/ehandler.c
+@@ -11,12 +11,10 @@
+ #include <unistd.h>
+ #include <string.h>
+ #include <ctype.h>
+-#include <termios.h>
+ 
+ #include "e2fsck.h"
+ 
+ #include <sys/time.h>
+-#include <sys/resource.h>
+ 
+ static const char *operation;
+ 
+--- a/e2fsck/journal.c
++++ b/e2fsck/journal.c
+@@ -1104,7 +1104,7 @@
+ 		}
+ 
+ 		jfs_debug(1, "Using journal file %s\n", journal_name);
+-		io_ptr = unix_io_manager;
++		io_ptr = default_io_manager;
+ 	}
+ 
+ #if 0
+--- a/e2fsck/logfile.c
++++ b/e2fsck/logfile.c
+@@ -18,7 +18,8 @@
+ #include <fcntl.h>
+ 
+ #include "e2fsck.h"
+-#include <pwd.h>
++#define WIN32_LEAN_AND_MEAN
++#include <windows.h>
+ 
+ extern e2fsck_t e2fsck_global_ctx;   /* Try your very best not to use this! */
+ 
+@@ -70,7 +71,6 @@
+ 				      struct string *s, int *flags)
+ {
+ 	struct tm	*tm = NULL, tm_struct;
+-	struct passwd	*pw = NULL, pw_struct;
+ 	char		*cp;
+ 	char		buf[256];
+ 
+@@ -78,8 +78,10 @@
+ 	    (ch == 'Y') ||
+ 	    (ch == 'T') || (ch == 'H') || (ch == 'M') || (ch == 'S')) {
+ 		tzset();
+-		tm = (*flags & FLAG_UTC) ? gmtime_r(&ctx->now, &tm_struct) :
+-			localtime_r(&ctx->now, &tm_struct);
++		if (((*flags & FLAG_UTC) ? gmtime_s(&tm_struct, &ctx->now) :
++		     localtime_s(&tm_struct, &ctx->now)) != 0)
++			return;
++		tm = &tm_struct;
+ 	}
+ 
+ 	switch (ch) {
+@@ -93,15 +95,13 @@
+ 		sprintf(buf, "%d%02d%02d", tm->tm_year + 1900, tm->tm_mon + 1,
+ 			tm->tm_mday);
+ 		break;
+-	case 'h':
+-#ifdef TEST_PROGRAM
+-		strcpy(buf, "server");
+-#else
+-		buf[0] = 0;
+-		gethostname(buf, sizeof(buf));
+-		buf[sizeof(buf)-1] = 0;
+-#endif
++	case 'h': {
++		DWORD length = sizeof(buf);
++
++		if (!GetComputerNameA(buf, &length))
++			return;
+ 		break;
++	}
+ 	case 'H':
+ 		sprintf(buf, "%02d", tm->tm_hour);
+ 		break;
+@@ -133,19 +133,10 @@
+ 			tm->tm_sec);
+ 		break;
+ 	case 'u':
+-#ifdef TEST_PROGRAM
+-		strcpy(buf, "tytso");
+-		break;
+-#else
+-#ifdef HAVE_GETPWUID_R
+-		getpwuid_r(getuid(), &pw_struct, buf, sizeof(buf), &pw);
+-#else
+-		pw = getpwuid(getuid());
+-#endif
+-		if (pw)
+-			append_string(s, pw->pw_name, 0);
++		cp = getenv("USERNAME");
++		if (cp)
++			append_string(s, cp, 0);
+ 		return;
+-#endif
+ 	case 'U':
+ 		*flags |= FLAG_UTC;
+ 		return;
+@@ -186,6 +177,7 @@
+ static int	outbufsize;
+ static void	*outbuf;
+ 
++#if 0
+ static int do_read(int fd)
+ {
+ 	int	c;
+@@ -287,18 +279,17 @@
+ 	return ret;
+ }
+ 
++#endif
++
+ #ifndef TEST_PROGRAM
+ static FILE *set_up_log_file(e2fsck_t ctx, const char *key, const char *fn)
+ {
+ 	FILE *f = NULL;
+ 	struct string s, s1, s2;
+ 	char *s0 = 0, *log_dir = 0, *log_fn = 0;
+-	int log_dir_wait = 0;
+ 
+ 	s.s = s1.s = s2.s = 0;
+ 
+-	profile_get_boolean(ctx->profile, "options", "log_dir_wait", 0, 0,
+-			    &log_dir_wait);
+ 	if (fn)
+ 		log_fn = string_copy(ctx, fn, 0);
+ 	else
+@@ -310,7 +301,7 @@
+ 		goto out;
+ 
+ 	expand_logfn(ctx, log_fn, &s);
+-	if ((log_fn[0] == '/') || !log_dir || !log_dir[0])
++	if ((log_fn[0] == '/' || log_fn[0] == '\\' || log_fn[1] == ':') || !log_dir || !log_dir[0])
+ 		s0 = s.s;
+ 
+ 	if (log_dir && log_dir[0]) {
+@@ -337,8 +328,6 @@
+ 		f = fopen(s1.s, "w");
+ 	if (!f && s2.s)
+ 		f = fopen(s2.s, "w");
+-	if (!f && log_dir_wait)
+-		f = save_output(s0, s1.s, s2.s);
+ 
+ out:
+ 	free(s.s);
+--- a/e2fsck/message.c
++++ b/e2fsck/message.c
+@@ -94,7 +94,6 @@
+ #include <unistd.h>
+ #include <string.h>
+ #include <ctype.h>
+-#include <termios.h>
+ #include "support/quotaio.h"
+ 
+ #include "e2fsck.h"
+--- a/e2fsck/pass5.c
++++ b/e2fsck/pass5.c
+@@ -14,7 +14,6 @@
+ #include <stdint.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+-#include <sys/ioctl.h>
+ #include <fcntl.h>
+ #include <errno.h>
+ 
+--- a/e2fsck/problem.c
++++ b/e2fsck/problem.c
+@@ -14,7 +14,6 @@
+ #include <unistd.h>
+ #include <string.h>
+ #include <ctype.h>
+-#include <termios.h>
+ 
+ #include "e2fsck.h"
+ 
+--- a/e2fsck/sigcatcher.c
++++ b/e2fsck/sigcatcher.c
+@@ -20,6 +20,7 @@
+ 
+ #include "e2fsck.h"
+ 
++#if 0
+ struct str_table {
+ 	int	num;
+ 	const char	*name;
+@@ -399,6 +400,22 @@
+ }	
+ 
+ 
++#endif
++
++static void die_signal_handler(int signum)
++{
++	fprintf(stderr, "Signal (%d)\n", signum);
++	exit(FSCK_ERROR);
++}
++
++void sigcatcher_setup(void)
++{
++	signal(SIGFPE, die_signal_handler);
++	signal(SIGILL, die_signal_handler);
++	signal(SIGSEGV, die_signal_handler);
++	signal(SIGABRT, die_signal_handler);
++}
++
+ #ifdef DEBUG
+ #include <getopt.h>
+ 
+--- a/e2fsck/unix.c
++++ b/e2fsck/unix.c
+@@ -57,6 +57,8 @@
+ #include "problem.h"
+ #include "jfs_user.h"
+ #include "../version.h"
++#define WIN32_LEAN_AND_MEAN
++#include <windows.h>
+ 
+ /* Command line options */
+ static int cflag;		/* check disk */
+@@ -289,49 +291,9 @@
+ 
+ static int is_on_batt(void)
+ {
+-	FILE	*f;
+-	DIR	*d;
+-	char	tmp[80], tmp2[80], fname[NAME_MAX+30];
+-	unsigned int	acflag;
+-	struct dirent*	de;
+-
+-	f = fopen("/sys/class/power_supply/AC/online", "r");
+-	if (f) {
+-		if (fscanf(f, "%u\n", &acflag) == 1) {
+-			fclose(f);
+-			return (!acflag);
+-		}
+-		fclose(f);
+-	}
+-	f = fopen("/proc/apm", "r");
+-	if (f) {
+-		if (fscanf(f, "%79s %79s %79s %x", tmp, tmp, tmp, &acflag) != 4)
+-			acflag = 1;
+-		fclose(f);
+-		return (acflag != 1);
+-	}
+-	d = opendir("/proc/acpi/ac_adapter");
+-	if (d) {
+-		while ((de=readdir(d)) != NULL) {
+-			if (!strncmp(".", de->d_name, 1))
+-				continue;
+-			snprintf(fname, sizeof(fname),
+-				 "/proc/acpi/ac_adapter/%s/state",
+-				 de->d_name);
+-			f = fopen(fname, "r");
+-			if (!f)
+-				continue;
+-			if (fscanf(f, "%79s %79s", tmp2, tmp) != 2)
+-				tmp[0] = 0;
+-			fclose(f);
+-			if (strncmp(tmp, "off-line", 8) == 0) {
+-				closedir(d);
+-				return 1;
+-			}
+-		}
+-		closedir(d);
+-	}
+-	return 0;
++	SYSTEM_POWER_STATUS status;
++
++	return GetSystemPowerStatus(&status) && status.ACLineStatus == 0;
+ }
+ 
+ /*
+@@ -623,10 +585,10 @@
+ 	int	fd = 0;
+ 
+ 	while (fd <= 2) {
+-		fd = open("/dev/null", O_RDWR);
++		fd = open("NUL", O_RDWR);
+ 		if (fd < 0) {
+ 			fprintf(stderr, _("ERROR: Couldn't open "
+-				"/dev/null (%s)\n"),
++				"NUL (%s)\n"),
+ 				strerror(errno));
+ 			return;
+ 		}
+@@ -822,9 +784,6 @@
+ #endif
+ 	e2fsck_t	ctx;
+ 	errcode_t	retval;
+-#ifdef HAVE_SIGNAL_H
+-	struct sigaction	sa;
+-#endif
+ 	char		*extended_opts = 0;
+ 	char		*cp;
+ 	int 		res;		/* result of sscanf */
+@@ -1116,22 +1075,8 @@
+ 					"be both used at the same time.\n"));
+ 		exit(FSCK_USAGE);
+ 	}
+-#ifdef HAVE_SIGNAL_H
+-	/*
+-	 * Set up signal action
+-	 */
+-	memset(&sa, 0, sizeof(struct sigaction));
+-	sa.sa_handler = signal_cancel;
+-	sigaction(SIGINT, &sa, 0);
+-	sigaction(SIGTERM, &sa, 0);
+-#ifdef SA_RESTART
+-	sa.sa_flags = SA_RESTART;
+-#endif
+-	sa.sa_handler = signal_progress_on;
+-	sigaction(SIGUSR1, &sa, 0);
+-	sa.sa_handler = signal_progress_off;
+-	sigaction(SIGUSR2, &sa, 0);
+-#endif
++	signal(SIGINT, signal_cancel);
++	signal(SIGTERM, signal_cancel);
+ 
+ 	/* Update our PATH to include /sbin if we need to run badblocks  */
+ 	if (cflag) {
+@@ -1190,7 +1135,7 @@
+ 				retval = ext2fs_open2(ctx->filesystem_name,
+ 						      ctx->io_options, flags,
+ 						      ctx->superblock, blocksize,
+-						      unix_io_manager, ret_fs);
++						      default_io_manager, ret_fs);
+ 				if (*ret_fs) {
+ 					ext2fs_free(*ret_fs);
+ 					*ret_fs = NULL;
+@@ -1502,10 +1447,10 @@
+ #ifdef CONFIG_TESTIO_DEBUG
+ 	if (getenv("TEST_IO_FLAGS") || getenv("TEST_IO_BLOCK")) {
+ 		io_ptr = test_io_manager;
+-		test_io_backing_manager = unix_io_manager;
++		test_io_backing_manager = default_io_manager;
+ 	} else
+ #endif
+-		io_ptr = unix_io_manager;
++		io_ptr = default_io_manager;
+ 	flags |= EXT2_FLAG_NOFREE_ON_ERROR;
+ 	profile_get_boolean(ctx->profile, "options", "old_bitmaps", 0, 0,
+ 			    &old_bitmaps);
+@@ -1685,7 +1630,7 @@
+ 		 * To handle this, we close the filesystem and then
+ 		 * reopen the filesystem after we get the device size.
+ 		 */
+-		if (pctx.errcode == EBUSY) {
++		if (pctx.errcode == EACCES) {
+ 			ext2fs_close_free(&fs);
+ 			need_restart++;
+ 			pctx.errcode =
+--- a/e2fsck/util.c
++++ b/e2fsck/util.c
+@@ -44,7 +44,6 @@
+ #include <stdarg.h>
+ #include <time.h>
+ #include <sys/time.h>
+-#include <sys/resource.h>
+ 
+ void fatal_error(e2fsck_t ctx, const char *msg)
+ {
+--- a/lib/support/sort_r.h
++++ b/lib/support/sort_r.h
+@@ -29,7 +29,7 @@
+ #elif (defined HAVE_BSD_QSORT_R)
+ #  define _SORT_R_BSD
+ #elif (defined __gnu_hurd__ || defined __GNU__ || \
+-       defined __MINGW32__ || defined __GLIBC__)
++       defined __GLIBC__)
+ #  define _SORT_R_GNU
+ #elif (defined __APPLE__ || defined __MACH__ || defined __DARWIN__ || \
+      defined __FreeBSD__ || defined __DragonFly__)
+--- a/misc/tune2fs.c
++++ b/misc/tune2fs.c
+@@ -309,10 +309,10 @@
+ #ifdef CONFIG_TESTIO_DEBUG
+ 	if (getenv("TEST_IO_FLAGS") || getenv("TEST_IO_BLOCK")) {
+ 		io_ptr = test_io_manager;
+-		test_io_backing_manager = unix_io_manager;
++		test_io_backing_manager = default_io_manager;
+ 	} else
+ #endif
+-		io_ptr = unix_io_manager;
++		io_ptr = default_io_manager;
+ 	retval = ext2fs_open(journal_path, EXT2_FLAG_RW|
+ 			     EXT2_FLAG_JOURNAL_DEV_OK, 0,
+ 			     fs->blocksize, io_ptr, &jfs);
+@@ -1711,10 +1711,10 @@
+ #ifdef CONFIG_TESTIO_DEBUG
+ 		if (getenv("TEST_IO_FLAGS") || getenv("TEST_IO_BLOCK")) {
+ 			io_ptr = test_io_manager;
+-			test_io_backing_manager = unix_io_manager;
++			test_io_backing_manager = default_io_manager;
+ 		} else
+ #endif
+-			io_ptr = unix_io_manager;
++			io_ptr = default_io_manager;
+ 		retval = ext2fs_open(journal_device, EXT2_FLAG_RW|
+ 				     EXT2_FLAG_JOURNAL_DEV_OK, 0,
+ 				     fs->blocksize, io_ptr, &jfs);
+@@ -3038,7 +3038,7 @@
+ 
+ 	retval = ext2fs_open2(journal_path, io_options,
+ 			      EXT2_FLAG_JOURNAL_DEV_OK | EXT2_FLAG_RW,
+-			      0, 0, unix_io_manager, &jfs);
++			      0, 0, default_io_manager, &jfs);
+ 	if (retval) {
+ 		com_err(program_name, retval,
+ 			_("while trying to open %s"),
+@@ -3196,10 +3196,10 @@
+ #ifdef CONFIG_TESTIO_DEBUG
+ 	if (getenv("TEST_IO_FLAGS") || getenv("TEST_IO_DEBUG")) {
+ 		io_ptr = test_io_manager;
+-		test_io_backing_manager = unix_io_manager;
++		test_io_backing_manager = default_io_manager;
+ 	} else
+ #endif
+-		io_ptr = unix_io_manager;
++		io_ptr = default_io_manager;
+ 
+ 	/*
+ 	 * Try the get/set fs label using ioctls before we even attempt
+@@ -3365,7 +3365,7 @@
+ 	if (c_flag) {
+ 		if (max_mount_count == 65536)
+ 			max_mount_count = EXT2_DFL_MAX_MNT_COUNT +
+-				(random() % EXT2_DFL_MAX_MNT_COUNT);
++				(rand() % EXT2_DFL_MAX_MNT_COUNT);
+ 		sb->s_max_mnt_count = max_mount_count;
+ 		ext2fs_mark_super_dirty(fs);
+ 		printf(_("Setting maximal mount count to %d\n"),
+--- a/resize/main.c
++++ b/resize/main.c
+@@ -400,13 +400,14 @@
+ #ifdef CONFIG_TESTIO_DEBUG
+ 	if (getenv("TEST_IO_FLAGS") || getenv("TEST_IO_BLOCK")) {
+ 		io_ptr = test_io_manager;
+-		test_io_backing_manager = unix_io_manager;
++		test_io_backing_manager = default_io_manager;
+ 	} else
+ #endif
+-		io_ptr = unix_io_manager;
++		io_ptr = default_io_manager;
+ 
+ 	if (!(mount_flags & EXT2_MF_MOUNTED) && !print_min_size)
+-		io_flags = EXT2_FLAG_RW | EXT2_FLAG_EXCLUSIVE;
++		io_flags = EXT2_FLAG_RW |
++			(S_ISREG(st_buf.st_mode) ? 0 : EXT2_FLAG_EXCLUSIVE);
+ 	if (mount_flags & EXT2_MF_MOUNTED)
+ 		io_flags |= EXT2_FLAG_DIRECT_IO;
+ 
+--- a/resize/resource_track.c
++++ b/resize/resource_track.c
+@@ -16,7 +16,6 @@
+ #ifdef HAVE_MALLOC_H
+ #include <malloc.h>
+ #endif
+-#include <sys/resource.h>
+ 
+ void init_resource_track(struct resource_track *track, const char *desc,
+ 			 io_channel channel)
+@@ -27,7 +26,6 @@
+ 	io_stats io_start = 0;
+ 
+ 	track->desc = desc;
+-	track->brk_start = sbrk(0);
+ 	gettimeofday(&track->time_start, 0);
+ #ifdef HAVE_GETRUSAGE
+ #ifdef sun
+@@ -78,6 +76,7 @@
+ 	if (track->desc)
+ 		printf("%s: ", track->desc);
+ 
++#if 0
+ #define kbytes(x)	(((unsigned long)(x) + 1023) / 1024)
+ #ifdef HAVE_MALLINFO2
+ 	malloc_info = mallinfo2();
+@@ -95,6 +94,7 @@
+ 		(unsigned long) (((char *) sbrk(0)) -
+ 				 ((char *) track->brk_start)));
+ #endif
++#endif
+ #ifdef HAVE_GETRUSAGE
+ 	getrusage(RUSAGE_SELF, &r);
+ 

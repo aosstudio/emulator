@@ -1,0 +1,13 @@
+Declare the existing equality operator before MSVC instantiates std::equal_to.
+
+--- a/src/compiler/translator/BuildSPIRV.h
++++ b/src/compiler/translator/BuildSPIRV.h
+@@ -74,6 +74,8 @@
+ 
+ struct SpirvType
+ {
++    friend bool operator==(const SpirvType &a, const SpirvType &b);
++
+     // If struct or interface block, the type is identified by the pointer.  Note that both
+     // TStructure and TInterfaceBlock inherit from TFieldListCollection, and their difference is
+     // irrelevant as far as SPIR-V type is concerned.

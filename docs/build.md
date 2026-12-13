@@ -2,6 +2,21 @@
 
 Use a disk-backed workspace. Initialize `build-common` with `git submodule update --init`. The build writes downloads, intermediates and the SDK Manager archive under `out/`. The package contains GUI and headless emulator executables. The verification lock pins the matching SDK and JDK Nightlies and the guest kernel for each architecture by SHA-256.
 
+## Windows
+
+Use native Python 3.13 and LLVM-MinGW from `locks/windows-toolchains.tsv`, CMake, Ninja, and Visual Studio 2026 with the matching C++ and ATL libraries and Windows SDK 26100. Initialize the Visual Studio developer environment for x64 or ARM64 before opening the shell. The build uses Clang with the Microsoft SDK and runtime. Install Make, patch, util-linux, NASM, jq, GNU tar, and Zstandard in MSYS2, and put the native LLVM tools on the shell path.
+
+Create `clang-cl.exe` and `lld-link.exe` hard links to `clang-23.exe` and `ld.lld.exe` in the toolchain's `bin` directory if the ZIP omits them. In that directory, set `--target=<arch>-pc-windows-msvc` in `<arch>-w64-windows-gnu-clang-cl.cfg`, using `x86_64` or `aarch64` for `<arch>`.
+
+Reuse the Debian x86-64 firmware archive at `out/components/firmware.tar.zst`. From an MSYS2 shell in the checkout, run:
+
+```bash
+make build PYTHON=python JOBS="$(nproc)"
+make verify PYTHON=python
+```
+
+The Windows verifier installs the ZIP using SDK Manager, checks native PE architecture and backend startup, and checks a disk image with `qemu-img`. Run a cold-boot AVD on a machine with WHPX enabled to verify hardware acceleration.
+
 ## Linux
 
 Use the native architecture of the target host. The build matrix uses Debian 13 for glibc and Alpine 3.24 for musl, on both x86-64 and AArch64.

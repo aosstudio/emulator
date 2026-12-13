@@ -1,0 +1,12 @@
+Declare the generated glib.h included by gnulib's Windows implementation.
+
+--- glib/BUILD.bazel
++++ glib/BUILD.bazel
+@@ -575,6 +575,7 @@
+         "gnulib/xsize.h",
+     ] + PUBLIC_HDRS + INTERNAL_HDRS + PUBLIC_HDRS_WIN32,
+     hdrs = [
++        ":public_hdr_glib.h",
+         "gnulib/printf-frexp.c",  # This is treated as a header.
+         "gnulib/printf-frexp.h",
+         ":glib-visibility_h",

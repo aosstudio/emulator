@@ -1,0 +1,27 @@
+Build the gfxstream runtime on Windows without its separate Vulkan test package.
+
+--- a/android/android-emugl/combined/CMakeLists.txt
++++ b/android/android-emugl/combined/CMakeLists.txt
+@@ -29,11 +29,11 @@
+     set(ANGLE_REPO_ROOT ${ANDROID_QEMU2_TOP_DIR}/../../external/angle)
+ 
+     set(BUILD_STANDALONE OFF)
+-    if(NOT LINUX_AARCH64)
++    if(NOT LINUX_AARCH64 AND NOT WINDOWS)
+         set(ENABLE_VKCEREAL_TESTS ON)
+     endif()
+ 
+-    if(NOT LINUX_AARCH64)
++    if(NOT LINUX_AARCH64 AND NOT WINDOWS)
+         set(ASTC_CPU_DECODING ON)
+     endif()
+ 
+@@ -227,7 +227,7 @@
+ 
+     include(${GFXSTREAM_REPO_ROOT}/toolchain/cmake/SetSubdirectorProperties.cmake)
+ 
+-    if(NOT LINUX_AARCH64)
++    if(NOT LINUX_AARCH64 AND NOT WINDOWS)
+         add_opengl_dependencies(gfxstream_backend_unittests)
+         add_opengl_dependencies(Vulkan_unittests)
+         add_opengl_dependencies(OpenglRender_unittests)

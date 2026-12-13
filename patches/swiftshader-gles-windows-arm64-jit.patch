@@ -1,0 +1,17 @@
+--- a/src/Reactor/LLVMReactor.cpp
++++ b/src/Reactor/LLVMReactor.cpp
+@@ -597,7 +597,14 @@
+ 				.setMArch(arch)
+ 				.setMAttrs(mattrs)
+ 				.setTargetOptions(targetOpts)
++#if defined(_WIN32) && (defined(__aarch64__) || defined(_M_ARM64))
++				// LLVM 7 has an ARM64 ELF JIT loader. ARM64 COFF arrived in LLVM 10.
++				// https://reviews.llvm.org/D69434
++				.setCodeModel(llvm::CodeModel::Large)
++				.selectTarget(llvm::Triple("aarch64-pc-windows-msvc-elf"), arch, "", mattrs)),
++#else
+ 				.selectTarget()),
++#endif
+ 			dataLayout(targetMachine->createDataLayout()),
+ 			objLayer(
+ 				session,

@@ -1,0 +1,19 @@
+Use the selected Clang to build the native Windows FlatBuffers generator.
+
+--- a/android/third_party/CMakeLists.txt
++++ b/android/third_party/CMakeLists.txt
+@@ -166,10 +166,13 @@
+   cmake_path(APPEND CMAKE_CURRENT_BINARY_DIR flatbuffers-flatc OUTPUT_VARIABLE
+              FLATC_BINARY_DIR)
+   set(FLATC_BINARY_PATH)
+-  cmake_path(APPEND FLATC_BINARY_DIR flatc OUTPUT_VARIABLE FLATC_BINARY_PATH)
++  cmake_path(APPEND FLATC_BINARY_DIR "flatc${CMAKE_EXECUTABLE_SUFFIX}"
++             OUTPUT_VARIABLE FLATC_BINARY_PATH)
+   if(LINUX_X86_64 OR LINUX_AARCH64)
+     # We will use the system toolchain as we require special libc++ bindings for the linux toolchain.
+     set(EXTRA_FLATC_ARGS "")
++  elseif(WIN32)
++    set(EXTRA_FLATC_ARGS "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}")
+   else()
+     set(EXTRA_FLATC_ARGS "-DCMAKE_TOOLCHAIN_FILE=${ANDROID_QEMU2_TOP_DIR}/android/build/cmake/toolchain-${ANDROID_HOST_TAG}.cmake")
+   endif()

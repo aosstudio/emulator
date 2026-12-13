@@ -149,11 +149,13 @@ def native_netsim_bootstrap(
 ) -> dict[str, Input]:
     arch = host.split("-", maxsplit=1)[0]
     macos = host.endswith("-macos")
-    target_triple = (
-        f"{arch}-apple-darwin"
-        if macos
-        else f"{arch}-unknown-linux-{host.rsplit('-', maxsplit=1)[1]}"
-    )
+    windows = host.endswith("-windows")
+    if macos:
+        target_triple = f"{arch}-apple-darwin"
+    elif windows:
+        target_triple = f"{arch}-pc-windows-msvc"
+    else:
+        target_triple = f"{arch}-unknown-linux-{host.rsplit('-', maxsplit=1)[1]}"
     bootstrap = records["netsim_bootstrap"]
     native = records["netsim_native"]
     channel = bootstrap["channel-rust-1.94.1.toml"]
@@ -163,11 +165,17 @@ def native_netsim_bootstrap(
         packages = tomllib.load(stream)["pkg"]
     if macos:
         go = native[f"go_darwin_{arch}"]
+    elif windows:
+        go = native[f"go_windows_{arch}"]
     elif arch == "aarch64":
         go = native["go_arm64"]
     else:
         go = bootstrap["go"]
-    result = {"bazel": native[host], "go": go, "rust-channel": channel}
+    result = {
+        "bazel": native[host],
+        "go": go,
+        "rust-channel": channel,
+    }
     for part in (
         "rustc",
         "cargo",
@@ -225,13 +233,26 @@ def stage(component: str, destination: Path) -> None:
                 cross_compile=True
             ).endswith("-macos"):
                 del inputs["angle-glslang"], inputs["angle-SPIRV-Cross"]
+            if component == "graphics-vulkan" and sys.platform == "win32":
+                for name in (
+                    "VulkanTools",
+                    "jsoncpp",
+                    "robin-hood-hashing",
+                    "valijson",
+                ):
+                    del inputs[name]
     else:
         records: dict[str, dict[str, Input]] = json.loads(
             (ROOT / "locks/sources.json").read_text(encoding="utf-8")
         )
         inputs = records[component]
-        if component == "qt" and host_triplet(cross_compile=True).endswith("-macos"):
+        if component == "qt" and "-linux-" not in host_triplet(cross_compile=True):
             del inputs["qtwayland"]
+        if component == "windows-host-libraries":
+            shared = {
+                name: records["core"][name] for name in ("ffmpeg", "x264", "pixman")
+            }
+            inputs = shared | records["macos"] | inputs
         if component == "netsim_bootstrap":
             host = host_triplet(cross_compile=True)
             if host != "x86_64-linux-gnu":
@@ -257,12 +278,34 @@ def stage(component: str, destination: Path) -> None:
                 )
             }
     fetch_all([(CACHE / entry["archive"], entry) for entry in inputs.values()])
+    registry_modules: set[str] = set()
+    if component == "netsim" and sys.platform == "win32":
+        source = inputs["tools__netsim"]["archive"]
+        with tarfile.open(CACHE / source) as archive:
+            stream = archive.extractfile("MODULE.bazel.lock")
+            if stream is None:
+                raise ValueError("Missing Netsim module lock")
+            with stream:
+                registry_files = json.load(stream)["registryFileHashes"]
+        registry_modules = {
+            url.split("/modules/", maxsplit=1)[1].split("/", maxsplit=1)[0]
+            for url in registry_files
+            if "/modules/" in url
+        }
     destination.mkdir(parents=True, exist_ok=True)
     for entry in inputs.values():
         if "file" in entry:
             target = destination / entry["file"]
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(CACHE / entry["archive"], target)
+            source = CACHE / entry["archive"]
+            if sys.platform == "win32" and component in (
+                "netsim_bootstrap",
+                "netsim_dist",
+            ):
+                # These staged archives are read-only and share the build volume.
+                target.hardlink_to(source)
+            else:
+                shutil.copyfile(source, target)
             continue
         target = destination / entry["directory"]
         if target.exists() and not entry.get("overlay", False):
@@ -281,12 +324,68 @@ def stage(component: str, destination: Path) -> None:
                 if members is not None
                 else None
             )
+            if component == "windows-host-libraries" and entry["directory"].endswith(
+                "/e2fsprogs"
+            ):
+                selected = (
+                    member for member in archive if member.name != "RELEASE-NOTES"
+                )
+            if component == "graphics-swiftshader-gles" and sys.platform == "win32":
+                # The GLES libraries use LLVM's sources without building its test suite.
+                llvm_tests = "third_party/llvm-7.0/llvm/test"
+                selected = (
+                    member
+                    for member in archive
+                    if member.name != llvm_tests
+                    and not member.name.startswith(f"{llvm_tests}/")
+                )
             if "tree_root" in entry:
+                if registry_modules and entry["directory"] == "registry":
+                    prefix = f"{entry['tree_root']}/modules/"
+                    selected = (
+                        member
+                        for member in archive
+                        if not member.name.startswith(prefix)
+                        or member.name[len(prefix) :].split("/", maxsplit=1)[0]
+                        in registry_modules
+                    )
+                if sys.platform == "win32" and entry["directory"] == "loader":
+                    # The runtime loader does not use the fuzz-test corpus.
+                    corpus = f"{entry['tree_root']}/tests/framework/data"
+                    selected = (
+                        member
+                        for member in archive
+                        if member.name != corpus
+                        and not member.name.startswith(f"{corpus}/")
+                    )
+                if sys.platform == "win32" and entry["directory"].endswith("/glam"):
+                    # Netsim uses the library without its callgrind benchmarks.
+                    benches = f"{entry['tree_root']}/benches"
+                    selected = (
+                        member
+                        for member in archive
+                        if member.name != benches
+                        and not member.name.startswith(f"{benches}/")
+                    )
                 with TemporaryDirectory(dir=destination) as temporary:
                     work = Path(temporary)
-                    archive.extractall(work, members=selected, filter="data")
-                    target.parent.mkdir(parents=True, exist_ok=True)
                     extracted = work / entry["tree_root"]
+                    qt_license = "LICENSES/GPL-2.0-or-later.txt"
+                    copy_qt_license = (
+                        sys.platform == "win32" and entry["directory"] == "qtbase"
+                    )
+                    if copy_qt_license:
+                        alias = f"{entry['tree_root']}/{qt_license}"
+                        selected = (
+                            member for member in archive if member.name != alias
+                        )
+                    archive.extractall(work, members=selected, filter="data")
+                    if copy_qt_license:
+                        shutil.copyfile(
+                            extracted / "LICENSES/GPL-2.0-only.txt",
+                            extracted / qt_license,
+                        )
+                    target.parent.mkdir(parents=True, exist_ok=True)
                     if target.exists():
                         shutil.copytree(
                             extracted, target, dirs_exist_ok=True, symlinks=True

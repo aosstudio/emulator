@@ -1,0 +1,20 @@
+Stage the dependent native DLLs imported by the Windows Lavapipe ICD.
+
+--- a/android/build/cmake/config/emu-vulkan-config.cmake
++++ b/android/build/cmake/config/emu-vulkan-config.cmake
+@@ -103,6 +103,15 @@
+       # Lavapipe
+       "${PREBUILT_ROOT}/icds/libvulkan_lvp.dll>lib64/vulkan/libvulkan_lvp.dll"
+       "${PREBUILT_ROOT}/icds/lvp_icd.json>lib64/vulkan/lvp_icd.json"
++      "${PREBUILT_ROOT}/icds/libLLVM-23.dll>lib64/vulkan/libLLVM-23.dll"
++      "${PREBUILT_ROOT}/icds/libffi-8.dll>lib64/vulkan/libffi-8.dll"
++      "${PREBUILT_ROOT}/icds/libxml2-16.dll>lib64/vulkan/libxml2-16.dll"
++      "${PREBUILT_ROOT}/icds/libzstd.dll>lib64/vulkan/libzstd.dll"
++      "${PREBUILT_ROOT}/icds/libiconv-2.dll>lib64/vulkan/libiconv-2.dll"
++      "${PREBUILT_ROOT}/icds/libz-1.dll>lib64/vulkan/libz-1.dll"
++      "${PREBUILT_ROOT}/icds/zlib1.dll>lib64/vulkan/zlib1.dll"
++      "${PREBUILT_ROOT}/icds/libc++.dll>lib64/vulkan/libc++.dll"
++      "${PREBUILT_ROOT}/icds/libunwind.dll>lib64/vulkan/libunwind.dll"
+       # Swiftshader
+       "${PREBUILT_ROOT}/icds/vk_swiftshader.dll>lib64/vulkan/vk_swiftshader.dll"
+       "${PREBUILT_ROOT}/icds/vk_swiftshader_icd.json>lib64/vulkan/vk_swiftshader_icd.json"

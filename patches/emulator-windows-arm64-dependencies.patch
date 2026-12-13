@@ -1,0 +1,60 @@
+Build the locked Crashpad, gRPC and libslirp sources for Windows ARM64.
+
+https://github.com/protocolbuffers/protobuf/pull/24897
+
+--- a/crashpad/util/CMakeLists.txt
++++ b/crashpad/util/CMakeLists.txt
+@@ -162,10 +162,11 @@
+                            PUBLIC CRASHPAD_ZLIB_SOURCE_SYSTEM)
+ 
+ if(WIN32)
+-  crashpad_library(TARGET crashpad_util_win SRC misc/capture_context_win.asm
+-                                                win/safe_terminate_process.asm)
+-  if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm|ARM|aarch64)")
+-    target_sources(crashpad_util_win PRIVATE misc/capture_context_win_arm64.asm)
++  if(BUILDING_FOR_AARCH64)
++    crashpad_library(TARGET crashpad_util_win SRC misc/capture_context_win_arm64.cc)
++  else()
++    crashpad_library(TARGET crashpad_util_win SRC misc/capture_context_win.asm
++                                                  win/safe_terminate_process.asm)
+   endif()
+   target_link_libraries(
+     crashpad_util PRIVATE user32::user32 winhttp::winhttp version::version
+--- a/grpc/third_party/upb/upb/wire/encode.c
++++ b/grpc/third_party/upb/upb/wire/encode.c
+@@ -183,7 +183,7 @@
+       // Work around llvm/llvm-project#47432, where alignment directives inside
+       // functions crash the compiler when generating SEH info on windows.
+       #ifndef __SEH__
+-      ".p2align " UPB_BTI_SHIFT_IMM
++      // https://github.com/protocolbuffers/protobuf/issues/24758
+       #endif
+       "0:\n"
+       // We don't need addr any more, but we've got the register for our whole
+--- /dev/null
++++ b/libslirp/src/libslirp-version.h
+@@ -0,0 +1,24 @@
++/* SPDX-License-Identifier: BSD-3-Clause */
++#ifndef LIBSLIRP_VERSION_H_
++#define LIBSLIRP_VERSION_H_
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define SLIRP_MAJOR_VERSION 4
++#define SLIRP_MINOR_VERSION 7
++#define SLIRP_MICRO_VERSION 0
++#define SLIRP_VERSION_STRING "4.7.0"
++
++#define SLIRP_CHECK_VERSION(major,minor,micro)                          \
++    (SLIRP_MAJOR_VERSION > (major) ||                                   \
++     (SLIRP_MAJOR_VERSION == (major) && SLIRP_MINOR_VERSION > (minor)) || \
++     (SLIRP_MAJOR_VERSION == (major) && SLIRP_MINOR_VERSION == (minor) && \
++      SLIRP_MICRO_VERSION >= (micro)))
++
++#ifdef __cplusplus
++} /* extern "C" */
++#endif
++
++#endif /* LIBSLIRP_VERSION_H_ */
