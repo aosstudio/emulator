@@ -59,6 +59,9 @@ fi
 if [[ $EMU_HOST == *-windows ]]; then
     exec bash scripts/build-package-windows.sh
 fi
+if [[ $EMU_HOST == *-linux-* ]]; then
+    patch --batch --forward --fuzz=0 -p1 -d "$qemu" < patches/qemu-wayland-desktop-entry.patch
+fi
 if [[ $EMU_ARCH == aarch64 ]]; then
     patch -t -p1 -d "$qemu" < patches/qemu-camera-dimension-casts.patch
     if [[ $EMU_HOST != *-macos ]]; then
@@ -313,6 +316,7 @@ if [[ $EMU_HOST == *-macos ]]; then
     sed -i '' 's/^Pkg.Desc=.*/Pkg.Desc=AOSStudio Emulator/' "$product/source.properties"
 else
     qt_runtime="$product/lib64/qt"
+    install -m 644 "$qemu/android/images/emulator_icon_256.png" "$product/emulator-icon.png"
     install -m 755 "$parts/qt/lib/"libQt6Wayland{Client,EglClientHwIntegration}AndroidEmu.so.6 \
         "$qt_runtime/lib/"
     for plugin in platforms/libqwayland-generic platforms/libqwayland-egl \

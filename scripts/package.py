@@ -12,6 +12,12 @@ from host import host_triplet
 from inputs import ROOT, source_epoch
 
 VERSION = "37.3.10"
+EMULATOR_ICON_NOTICE = (
+    b"\n\nEmulator window icon\n\n"
+    b"The Android robot in the Emulator icon is adapted from work created and shared by Google "
+    b"under the Creative Commons Attribution 3.0 Unported License.\n"
+    b"https://creativecommons.org/licenses/by/3.0/\n"
+)
 
 
 def package_name() -> str:
@@ -126,6 +132,9 @@ def package(source: Path) -> Path:
                 entry.external_attr = (
                     stat.S_IFREG | (0o755 if mode & 0o111 else 0o644)
                 ) << 16
+                if path == source / "NOTICE.txt":
+                    archive.writestr(entry, target.read_bytes() + EMULATOR_ICON_NOTICE)
+                    continue
                 entry.file_size = target.stat().st_size
                 with archive.open(entry, "w") as member:
                     if windows and path.suffix.lower() in {".exe", ".dll"}:
