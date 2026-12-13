@@ -325,7 +325,7 @@ fi
       executable_suffix=$3
       output=$4
       shift 4
-      startup=()
+      startup=(--batch)
       if [[ $executable_suffix == .exe ]]; then
           startup+=(--windows_enable_symlinks)
       fi
@@ -333,7 +333,7 @@ fi
       "$python" -m http.server 39837 --bind 127.0.0.1 --directory "$work/dist" >"$work/mirror.log" 2>&1 &
       mirror_pid=$!
       trap '\''kill "$mirror_pid" 2>/dev/null || true'\'' EXIT
-      "$work/bazel$executable_suffix" "${startup[@]}" --batch --output_user_root="$work/bazel-state" \
+      "$work/bazel$executable_suffix" "${startup[@]}" --output_user_root="$work/bazel-state" \
         --output_base="$output" --nosystem_rc --nohome_rc --noworkspace_rc "$@"
     ' shell "$sandbox_work" "$sandbox_python" "$executable_suffix" "$sandbox_output" build \
     --registry="$registry_scheme$sandbox_work/source/tools/netsim/registry" \
