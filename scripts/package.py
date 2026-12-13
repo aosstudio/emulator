@@ -3,7 +3,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 import shutil
 import stat
+from struct import Struct, pack_into, unpack_from
 from tempfile import TemporaryDirectory
+from typing import cast
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from host import host_triplet
@@ -16,6 +18,57 @@ def package_name() -> str:
     return f"aosstudio-emulator-{VERSION}-{host_triplet(cross_compile=True)}.zip"
 
 
+def normalize_windows_import_hints(image: bytearray) -> None:
+    """Remove Windows SDK revision differences from PE32+ name lookup hints."""
+    if image[:2] != b"MZ":
+        return
+    pe = unpack_from("<I", image, 0x3C)[0]
+    header = pe + 24
+    if image[pe : pe + 4] != b"PE\0\0" or unpack_from("<H", image, header)[0] != 0x20B:
+        return
+    directory_count = unpack_from("<I", image, header + 108)[0]
+    directories = header + 112
+    checksum = unpack_from("<I", image, header + 64)[0]
+    if checksum or (
+        directory_count > 4 and any(unpack_from("<II", image, directories + 4 * 8))
+    ):
+        return
+    section_count = unpack_from("<H", image, pe + 6)[0]
+    section_table = header + unpack_from("<H", image, pe + 20)[0]
+    sections = [
+        cast(
+            tuple[int, int, int],
+            unpack_from("<III", image, section_table + i * 40 + 12),
+        )
+        for i in range(section_count)
+    ]
+
+    def file_offset(rva: int) -> int:
+        for address, size, offset in sections:
+            if address <= rva < address + size:
+                return offset + rva - address
+        raise ValueError(f"PE import RVA lies outside its sections: {rva:#x}")
+
+    # Import names remain intact. The loader uses them when the hint misses.
+    for directory, fields, lookup_index in ((1, "<5I", 0), (13, "<8I", 4)):
+        if directory >= directory_count:
+            continue
+        rva, size = unpack_from("<II", image, directories + directory * 8)
+        if not rva or not size:
+            continue
+        descriptor = Struct(fields)
+        table = file_offset(rva)
+        for entry in descriptor.iter_unpack(image[table : table + size]):
+            lookup_rva = entry[lookup_index]
+            if not lookup_rva or (directory == 13 and not entry[0] & 1):
+                continue
+            lookup = file_offset(lookup_rva)
+            while thunk := unpack_from("<Q", image, lookup)[0]:
+                if not thunk & (1 << 63):
+                    pack_into("<H", image, file_offset(thunk), 0)
+                lookup += 8
+
+
 def package(source: Path) -> Path:
     source = source.resolve(strict=True)
     properties = (source / "source.properties").read_text().splitlines()
@@ -24,6 +77,7 @@ def package(source: Path) -> Path:
     dist = ROOT / "out/dist"
     dist.mkdir(parents=True, exist_ok=True)
     name = package_name()
+    windows = name.endswith("-windows.zip")
     instant = datetime.fromtimestamp(source_epoch(), timezone.utc)
     timestamp = (
         instant.year,
@@ -57,8 +111,14 @@ def package(source: Path) -> Path:
                     stat.S_IFREG | (0o755 if mode & 0o111 else 0o644)
                 ) << 16
                 entry.file_size = target.stat().st_size
-                with target.open("rb") as payload, archive.open(entry, "w") as member:
-                    shutil.copyfileobj(payload, member, 1024 * 1024)
+                with archive.open(entry, "w") as member:
+                    if windows and path.suffix.lower() in {".exe", ".dll"}:
+                        image = bytearray(target.read_bytes())
+                        normalize_windows_import_hints(image)
+                        member.write(image)
+                    else:
+                        with target.open("rb") as payload:
+                            shutil.copyfileobj(payload, member, 1024 * 1024)
         return output.replace(dist / name)
 
 
