@@ -18,8 +18,8 @@ def package_name() -> str:
     return f"aosstudio-emulator-{VERSION}-{host_triplet(cross_compile=True)}.zip"
 
 
-def normalize_windows_import_hints(image: bytearray) -> None:
-    """Remove Windows SDK revision differences from PE32+ name lookup hints."""
+def normalize_windows_pe(image: bytearray) -> None:
+    """Make PE32+ import hints and ARM64 file alignment reproducible."""
     if image[:2] != b"MZ":
         return
     pe = unpack_from("<I", image, 0x3C)[0]
@@ -37,14 +37,14 @@ def normalize_windows_import_hints(image: bytearray) -> None:
     section_table = header + unpack_from("<H", image, pe + 20)[0]
     sections = [
         cast(
-            tuple[int, int, int],
-            unpack_from("<III", image, section_table + i * 40 + 12),
+            tuple[int, int, int, int],
+            unpack_from("<IIII", image, section_table + i * 40 + 8),
         )
         for i in range(section_count)
     ]
 
     def file_offset(rva: int) -> int:
-        for address, size, offset in sections:
+        for _, address, size, offset in sections:
             if address <= rva < address + size:
                 return offset + rva - address
         raise ValueError(f"PE import RVA lies outside its sections: {rva:#x}")
@@ -67,6 +67,22 @@ def normalize_windows_import_hints(image: bytearray) -> None:
                 if not thunk & (1 << 63):
                     pack_into("<H", image, file_offset(thunk), 0)
                 lookup += 8
+
+    if unpack_from("<H", image, pe + 4)[0] != 0xAA64:
+        return
+
+    # SizeOfRawData rounds the section up to FileAlignment on disk.
+    file_alignment = unpack_from("<I", image, header + 36)[0]
+    for virtual_size, _, raw_size, offset in sections:
+        padding = raw_size - virtual_size
+        end = offset + raw_size
+        if (
+            offset
+            and virtual_size
+            and 0 < padding < file_alignment
+            and end <= len(image)
+        ):
+            image[end - padding : end] = bytes(padding)
 
 
 def package(source: Path) -> Path:
@@ -114,7 +130,7 @@ def package(source: Path) -> Path:
                 with archive.open(entry, "w") as member:
                     if windows and path.suffix.lower() in {".exe", ".dll"}:
                         image = bytearray(target.read_bytes())
-                        normalize_windows_import_hints(image)
+                        normalize_windows_pe(image)
                         member.write(image)
                     else:
                         with target.open("rb") as payload:
