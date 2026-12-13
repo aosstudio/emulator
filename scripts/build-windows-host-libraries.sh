@@ -17,6 +17,7 @@ common="$prebuilts/common"
 notices="$stage/licenses"
 compiler=$(dirname "$(command -v "$CC")")
 toolchain=$(cygpath -m "$compiler")
+prefix_map="-ffile-prefix-map=$(cygpath -m "$work")=/usr/src/aosstudio-emulator"
 platform=x64
 msbuild_arch=amd64
 vpx_arch=x86_64
@@ -68,7 +69,8 @@ vpx="$common/libvpx/$tag"
     cd "$work/vpx"
     # The generated Make targets scan dependencies with GCC-style flags.
     unset CC CXX
-    "$source/libvpx/configure" --prefix="$vpx" --target="$vpx_arch-win64-vs17" \
+    # libvpx includes its configure arguments in the static library.
+    "$source/libvpx/configure" --prefix=/usr/local --target="$vpx_arch-win64-vs17" \
         --as=nasm --enable-static --disable-shared --disable-examples --disable-tools \
         --disable-docs --disable-unit-tests "${vpx_arm64_args[@]}"
     make -j "$jobs" NO_LAUNCH_DEVENV=1
@@ -98,11 +100,13 @@ ffmpeg="$common/ffmpeg/$tag"
     install -m644 "$x264/lib/libx264.lib" media/lib/
     install -m644 "$vpx/lib/libvpx.lib" media/lib/vpx.lib
     cp -a "$x264/include/." "$vpx/include/." media/include/
-    "$source/ffmpeg/configure" --prefix="$ffmpeg" \
+    # FFmpeg includes its configure arguments in the static libraries.
+    export MSYS2_ARG_CONV_EXCL=-clang:
+    CFLAGS="-clang:$prefix_map" "$source/ffmpeg/configure" --prefix=/usr/local \
         --target-os=win64 --arch="$EMU_ARCH" --toolchain=msvc --enable-cross-compile \
         --cc=clang-cl.exe --cxx=clang-cl.exe --ld=lld-link.exe --ar=llvm-lib.exe \
-        --pkg-config=false "--extra-cflags=-MD -I$PWD/media/include" \
-        "--extra-ldflags=-libpath:$(cygpath -m "$PWD/media/lib")" \
+        --pkg-config=false '--extra-cflags=-MD -Imedia/include' \
+        --extra-ldflags=-libpath:media/lib \
         --enable-static --disable-shared --disable-doc --disable-programs --enable-gpl \
         --disable-asm --disable-avdevice --disable-filters --enable-avresample \
         --enable-libx264 --enable-libvpx --disable-xlib --disable-autodetect \
@@ -114,7 +118,9 @@ ffmpeg="$common/ffmpeg/$tag"
     grep -qx '#define CONFIG_LIBVPX_VP9_ENCODER 1' config.h
     grep -qx '#define CONFIG_LIBVPX_VP9_DECODER 1' config.h
     make -j "$jobs" ARFLAGS=-nologo 'AR_O=-out:$@' RANLIB=:
-    make install
+    make install DESTDIR="$work/ffmpeg-install"
+    mkdir -p "${ffmpeg%/*}"
+    mv "$work/ffmpeg-install/usr/local" "$ffmpeg"
     for file in "$ffmpeg/lib/"libav*.a "$ffmpeg/lib/"libsw*.a; do
         if [[ -f "$file" ]]; then mv -- "$file" "${file%.a}.lib"; fi
     done
@@ -137,7 +143,8 @@ done
 (
     cd "$work/e2fsprogs"
     CC="$EMU_ARCH-w64-mingw32-clang" AR=llvm-ar RANLIB=llvm-ranlib \
-        CFLAGS=-O2 LDFLAGS="-static -Wl,--no-insert-timestamp" \
+        CFLAGS="-O2 $prefix_map" \
+        LDFLAGS="-static -Wl,--no-insert-timestamp" \
         "$e2fsprogs/configure" --build="$("$e2fsprogs/config/config.guess")" \
         --host="$EMU_ARCH-w64-mingw32" --enable-libblkid --enable-libuuid --disable-nls \
         --disable-uuidd --disable-e2initrd-helper --disable-defrag --disable-fuse2fs
@@ -155,10 +162,12 @@ done
 install -m644 "$e2fsprogs/NOTICE" "$notices/e2fsprogs.txt"
 
 xml="$common/libxml2/$tag"
-cmake -S "$source/libxml2" -B "$work/libxml2" -GNinja -DCMAKE_BUILD_TYPE=MinSizeRel \
+MSYS2_ARG_CONV_EXCL=-DCMAKE_INSTALL_SYSCONFDIR= \
+    cmake -S "$source/libxml2" -B "$work/libxml2" -GNinja -DCMAKE_BUILD_TYPE=MinSizeRel \
     "-DCMAKE_C_COMPILER=$(cygpath -m "$(command -v clang-cl.exe)")" \
     -DBUILD_SHARED_LIBS=OFF -DLIBXML2_WITH_ICONV=OFF -DLIBXML2_WITH_ICU=OFF \
     -DLIBXML2_WITH_PROGRAMS=OFF -DLIBXML2_WITH_PYTHON=OFF -DLIBXML2_WITH_TESTS=OFF \
+    -DCMAKE_INSTALL_SYSCONFDIR=/etc \
     "-DCMAKE_INSTALL_PREFIX=$(cygpath -m "$xml")"
 cmake --build "$work/libxml2" --parallel "$jobs"
 cmake --install "$work/libxml2"

@@ -44,7 +44,8 @@ elif [[ $EMU_HOST == *-windows ]]; then
         "-DCMAKE_C_COMPILER_TARGET=$EMU_ARCH-pc-windows-msvc"
         "-DCMAKE_CXX_COMPILER_TARGET=$EMU_ARCH-pc-windows-msvc"
     )
-    base_options=(-DFEATURE_xcb=OFF)
+    # Use the Windows SDK's Schannel backend on every build host.
+    base_options=(-DFEATURE_xcb=OFF -DINPUT_openssl=no)
     platform_plugin=qwindowsAndroidEmu.dll
 else
     # Qt prefers static Zstd. Keep its symbols private to Qt so the Mesa
