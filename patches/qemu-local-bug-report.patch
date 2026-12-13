@@ -1,0 +1,187 @@
+Keep the Bug report page's local save action and disable the Google Issue
+Tracker workflow described at https://developer.android.com/studio/report-bugs.
+
+--- a/android/android-ui/modules/aemu-ext-pages/bugreport/src/android/skin/qt/extended-pages/bug-report-page.ui
++++ b/android/android-ui/modules/aemu-ext-pages/bugreport/src/android/skin/qt/extended-pages/bug-report-page.ui
+@@ -377,6 +377,7 @@
+     <string>Title</string>
+    </property>
+   </widget>
++  <!--
+   <widget class="QPushButton" name="bug_sendToGoogle">
+    <property name="geometry">
+     <rect>
+@@ -405,6 +406,7 @@
+     <string>Link</string>
+    </property>
+   </widget>
++  -->
+   <widget class="QLabel" name="bug_screenshotImage">
+    <property name="geometry">
+     <rect>
+@@ -458,7 +460,6 @@
+   <zorder>bug_screenshotCheckBox</zorder>
+   <zorder>label_4</zorder>
+   <zorder>bug_reproStepsTextEdit</zorder>
+-  <zorder>bug_sendToGoogle</zorder>
+   <zorder>bug_screenshotImage</zorder>
+  </widget>
+  <customwidgets>
+--- a/android/android-ui/modules/aemu-ext-pages/bugreport/src/android/skin/qt/extended-pages/bug-report-page.h
++++ b/android/android-ui/modules/aemu-ext-pages/bugreport/src/android/skin/qt/extended-pages/bug-report-page.h
+@@ -59,12 +59,10 @@
+         std::string bugreportFolderPath;
+         bool adbBugreportSucceed;
+         bool screenshotSucceed;
+-        bool bugreportSavedSucceed;
+     };
+
+ private slots:
+     void on_bug_saveButton_clicked();
+-    void on_bug_sendToGoogle_clicked();
+     void on_bug_bugReportCheckBox_clicked();
+
+ private:
+@@ -75,7 +73,6 @@
+     void loadCircularSpinner(SettingsTheme theme);
+     void loadScreenshotImage();
+     bool eventFilter(QObject* object, QEvent* event) override;
+-    bool launchIssueTracker();
+     void enableInput(bool enabled);
+     void showSpinningWheelAnimation(bool enabled);
+     bool saveBugReportTo(std::string_view location);
+--- a/android/android-ui/modules/aemu-ext-pages/bugreport/src/android/skin/qt/extended-pages/bug-report-page.cpp
++++ b/android/android-ui/modules/aemu-ext-pages/bugreport/src/android/skin/qt/extended-pages/bug-report-page.cpp
+@@ -14,7 +14,6 @@
+ #include <time.h>
+ #include <QCheckBox>
+ #include <QCloseEvent>
+-#include <QDesktopServices>
+ #include <QEvent>
+ #include <QFileDialog>
+ #include <QFontMetrics>
+@@ -26,7 +25,6 @@
+ #include <QPlainTextEdit>
+ #include <QPushButton>
+ #include <QThread>
+-#include <QUrl>
+ #include <QVBoxLayout>
+ #include <QWidget>
+ #include <QtCore>
+@@ -36,7 +34,6 @@
+ #include <vector>
+
+ #include "aemu/base/StringFormat.h"
+-#include "aemu/base/Uri.h"
+ #include "aemu/base/Uuid.h"
+ #include "aemu/base/async/ThreadLooper.h"
+ #include "aemu/base/files/PathUtils.h"
+@@ -62,11 +59,9 @@
+
+ using android::base::PathUtils;
+ using android::base::RecurrentTask;
+-using android::base::StringAppendFormat;
+ using android::base::StringFormat;
+ using android::base::System;
+ using android::base::ThreadLooper;
+-using android::base::Uri;
+ using android::base::Uuid;
+ using android::emulation::AdbInterface;
+ using android::emulation::OptionalAdbCommandResult;
+@@ -76,6 +71,7 @@
+ static const System::Duration kAdbCommandTimeoutMs = System::kInfinite;
+ static const System::Duration kTaskInterval = 1000;  // ms
+
++#if 0
+ static const char FILE_BUG_URL[] =
+         "https://issuetracker.google.com/issues/new"
+         "?component=192708&description=%s&template=840533";
+@@ -86,6 +82,8 @@
+ Expected Behavior:
+
+ Observed Behavior:)";
++
++#endif
+
+ class DeviceDetailPage : public QFrame {
+ public:
+@@ -145,7 +143,6 @@
+             QString::fromStdString(mReportingFields.hostOsName));
+     mDeviceDetail.reset(new DeviceDetailPage(
+             QString::fromStdString(mReportingFields.avdDetails), this));
+-    mUi->bug_sendToGoogle->setIcon(getIconForCurrentTheme("open_in_browser"));
+ }
+
+ void BugreportPage::initializeController() {
+@@ -203,7 +200,6 @@
+     mUi->bug_bugReportTextEdit->setStyleSheet(
+             "background: transparent; border: 1px solid " +
+             Ui::stylesheetValues(theme)["EDIT_COLOR"]);
+-    mUi->bug_sendToGoogle->setIcon(getIconForCurrentTheme("open_in_browser"));
+ }
+
+ void BugreportPage::showEvent(QShowEvent* event) {
+@@ -233,9 +229,6 @@
+     if (!mSavingStates.saveLocation.empty() &&
+         System::get()->pathIsDir(mSavingStates.saveLocation) &&
+         System::get()->pathCanWrite(mSavingStates.saveLocation)) {
+-        // Reset the bugreportSavedSucceed to avoid using stale bugreport
+-        // folder.
+-        mSavingStates.bugreportSavedSucceed = false;
+         loadAdbLogcat();
+         loadAdbBugreport();
+         loadScreenshotImage();
+@@ -249,7 +242,6 @@
+
+ void BugreportPage::enableInput(bool enabled) {
+     SettingsTheme theme = getSelectedTheme();
+-    setButtonEnabled(mUi->bug_sendToGoogle, theme, enabled);
+     setButtonEnabled(mUi->bug_saveButton, theme, enabled);
+ }
+
+@@ -300,9 +292,9 @@
+     enableInput(false);
+     QFuture<bool> future = QtConcurrent::run(&BugreportPage::saveBugReportTo,
+                                              this, savingPath);
+-    mSavingStates.bugreportSavedSucceed = future.result();
++    const bool saved = future.result();
+     enableInput(true);
+-    if (!mSavingStates.bugreportSavedSucceed) {
++    if (!saved) {
+         showErrorDialog(tr("The bugreport save location is invalid.<br/>"
+                            "Check the settings page and ensure the directory "
+                            "exists and is writeable."),
+@@ -310,6 +302,7 @@
+     }
+ }
+
++#if 0
+ void BugreportPage::on_bug_sendToGoogle_clicked() {
+     mBugTracker->increment("ON_SEND");
+     if (!mSavingStates.bugreportSavedSucceed) {
+@@ -326,6 +319,8 @@
+         showErrorDialog(errMsg, tr("File a Bug for Google"));
+     }
+ }
++
++#endif
+
+ bool BugreportPage::saveBugReportTo(std::string_view savingPath) {
+     if (savingPath.empty()) {
+@@ -378,6 +373,7 @@
+     return true;
+ }
+
++#if 0
+ bool BugreportPage::launchIssueTracker() {
+     QString reproSteps = mUi->bug_reproStepsTextEdit->toPlainText();
+     std::string bugTemplate;
+@@ -402,6 +398,8 @@
+     QUrl url(QString::fromStdString(encodedArgs));
+     return url.isValid() && QDesktopServices::openUrl(url);
+ }
++
++#endif
+
+ void BugreportPage::loadAdbBugreport() {
+     // Avoid generating adb bugreport multiple times while in execution.
