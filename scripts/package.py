@@ -1,5 +1,6 @@
 import argparse
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import shutil
 import stat
@@ -11,7 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from host import host_triplet
 from inputs import ROOT, source_epoch
 
-VERSION = "37.3.10"
+VERSION: str = json.loads((ROOT / "locks/sources.json").read_bytes())["version"]
 EMULATOR_ICON_NOTICE = (
     b"\n\nEmulator window icon\n\n"
     b"The Android robot in the Emulator icon is adapted from work created and shared by Google "

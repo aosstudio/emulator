@@ -1,6 +1,10 @@
 # Build the emulator
 
-Use a disk-backed workspace. Initialize `build-common` with `git submodule update --init`. The build writes downloads, intermediates and the SDK Manager archive under `out/`. The package contains GUI and headless emulator executables. The verification lock pins the matching SDK and JDK Nightlies and the guest kernel for each architecture by SHA-256.
+Use a disk-backed workspace. Initialize `build-common` and `sdk` with `git submodule update --init`. The build writes downloads, intermediates and the SDK Manager archive under `out/`. The package contains GUI and headless emulator executables. Verification uses the SDK installer from the submodule and a local repository containing only the Emulator ZIP. The verification lock pins the Command-Line Tools and JDK releases for each host and the guest kernels used by Linux boot tests.
+
+## Versioned releases
+
+Run **Release** on `main` with a positive `build_revision` starting at `1`. It checks the Nightly ZIP for every host in the Build matrix against the version in `locks/sources.json` and publishes all eight unchanged under `v<version>-<build_revision>`. Use a new revision for changed contents.
 
 ## Windows
 

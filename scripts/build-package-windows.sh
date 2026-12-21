@@ -95,6 +95,7 @@ sed -E 's/\bWINBOOL\b/BOOL/g' "$dism_header" > "$work/dism-include/dismapi.h"
 export TEMP TMP
 TEMP=$(cygpath -w "$TMPDIR")
 TMP=$TEMP
+version=$(jq -er '.version' locks/sources.json)
 cmake -S "$qemu" -B "$build" -GNinja -DCMAKE_BUILD_TYPE=MinSizeRel \
     "${arm64_options[@]}" \
     "-DCMAKE_C_COMPILER=$(cygpath -m "$clang")" \
@@ -112,7 +113,7 @@ cmake -S "$qemu" -B "$build" -GNinja -DCMAKE_BUILD_TYPE=MinSizeRel \
     -DFLATBUFFERS_INSTALL=OFF \
     -DOPTION_BAZEL=OFF -DOPTION_TCMALLOC=OFF -DOPTION_MINBUILD=ON \
     -DOPTION_BUNDLE_DEMO_ASSETS=OFF -DOPTION_CRASHUPLOAD=NONE -DQTWEBENGINE=OFF -DWEBRTC=OFF \
-    -DOPTION_SDK_TOOLS_REVISION=37.3.10 -DOPTION_SDK_TOOLS_BUILD_NUMBER=0
+    -DOPTION_SDK_TOOLS_REVISION="$version" -DOPTION_SDK_TOOLS_BUILD_NUMBER=0
 
 targets=(emulator emulator-check qemu-img mksdcard crashreport crashpad_handler qsn
     nimble_bridge emulator_make_ext4fs android-emu-shared gfxstream_backend

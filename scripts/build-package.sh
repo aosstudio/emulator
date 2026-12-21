@@ -260,6 +260,7 @@ qemu_targets=(qemu-system-aarch64 qemu-system-aarch64-headless)
 if [[ $EMU_ARCH == x86_64 ]]; then
     qemu_targets=(qemu-system-x86_64 qemu-system-x86_64-headless "${qemu_targets[@]}")
 fi
+version=$(jq -er '.version' locks/sources.json)
 cmake -S "$qemu" -B "$build" -GNinja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.10 -DAOSP_ROOT="$src" \
@@ -269,7 +270,7 @@ cmake -S "$qemu" -B "$build" -GNinja -DCMAKE_BUILD_TYPE=Release \
     -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFLATBUFFERS_INSTALL=OFF \
     -DOPTION_BAZEL=OFF -DOPTION_BUNDLE_DEMO_ASSETS=OFF -DOPTION_MINBUILD=ON \
     -DOPTION_CRASHUPLOAD=NONE -DQTWEBENGINE=OFF -DWEBRTC=OFF \
-    -DOPTION_SDK_TOOLS_REVISION=37.3.10 -DOPTION_SDK_TOOLS_BUILD_NUMBER=0
+    -DOPTION_SDK_TOOLS_REVISION="$version" -DOPTION_SDK_TOOLS_BUILD_NUMBER=0
 emulator_targets=(emulator emulator-check qemu-img mksdcard crashreport crashpad_handler qsn
     nimble_bridge emulator_make_ext4fs android-emu-shared gfxstream_backend)
 # Upstream omits image_converter when cross-compiling from Apple Silicon to Intel.
