@@ -15,7 +15,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 from host import host_triplet
-from inputs import ROOT, Input, ReleaseAsset, fetch_all
+from inputs import ROOT, ReleaseAsset, fetch_all
 from package import VERSION, package_name
 
 OUT = ROOT / "out"
@@ -33,28 +33,30 @@ HOST_LOADERS = {
 
 
 class Verification(TypedDict):
-    sdk_source: Input
-    windows_sdk_source: Input
-    sdk: dict[str, ReleaseAsset]
+    cmdline_tools: dict[str, ReleaseAsset]
     jdk: dict[str, ReleaseAsset]
     guest_kernel: dict[str, ReleaseAsset]
 
 
-def add_emulator(feed: Path, archive: Path, host: str) -> None:
+def create_feed(feed: Path, archive: Path, host: str) -> None:
     arch = host.split("-", maxsplit=1)[0]
+    feed.mkdir()
     (feed / archive.name).hardlink_to(archive)
+    (feed / "addons_list-7.xml").write_text(
+        '<sdk-addons-list xmlns="http://schemas.android.com/sdk/android/addons-list/7"/>',
+        encoding="utf-8",
+    )
     with archive.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha1").hexdigest()
     xsi = "http://www.w3.org/2001/XMLSchema-instance"
     ET.register_namespace("xsi", xsi)
-    for index in sorted(feed.glob("repository2-*.xml")):
-        tree = ET.parse(index)
-        root = tree.getroot()
-        ET.register_namespace("s", root.tag.partition("}")[0][1:])
+    for schema in (3, 4):
+        namespace = (
+            f"http://schemas.android.com/sdk/android/repo/repository2/{schema:02}"
+        )
+        ET.register_namespace("s", namespace)
+        root = ET.Element(f"{{{namespace}}}sdk-repository")
         root.set("xmlns:g", "http://schemas.android.com/repository/android/generic/02")
-        previous = root.find("./remotePackage[@path='emulator']")
-        if previous is not None:
-            root.remove(previous)
         package = ET.SubElement(root, "remotePackage", path="emulator")
         ET.SubElement(
             package, "type-details", {f"{{{xsi}}}type": "g:genericDetailsType"}
@@ -77,29 +79,18 @@ def add_emulator(feed: Path, archive: Path, host: str) -> None:
         # SDK Manager reports the physical ARM CPU when running under Rosetta.
         if host != "x86_64-macos":
             ET.SubElement(choice, "host-arch").text = GUESTS[arch][1]
-        tree.write(index, encoding="utf-8", xml_declaration=True)
+        ET.ElementTree(root).write(
+            feed / f"repository2-{schema}.xml", encoding="utf-8", xml_declaration=True
+        )
 
 
-def install(work: Path, archive: Path, sdk: ReleaseAsset, jdk: ReleaseAsset) -> Path:
+def install(work: Path, archive: Path, tools: ReleaseAsset, jdk: ReleaseAsset) -> Path:
     host = host_triplet()
-    source_archive = CACHE / (
-        "sdk-source-windows.tar.gz"
-        if host.endswith("-windows")
-        else "sdk-source.tar.gz"
-    )
-    with tarfile.open(source_archive) as bundle:
-        bundle.extractall(work, filter="data")
-    (source,) = work.glob("sdk-*")
-    for repo, entry in (("sdk", sdk), ("jdk", jdk)):
-        with tarfile.open(CACHE / entry["name"]) as bundle:
-            bundle.extractall(work / repo, filter="data")
-    feed = work / "sdk/feed"
-    add_emulator(feed, archive, host)
-    release = json.loads((source / "locks/release.json").read_text())
-    manager_asset = release["components"]["cmdline-tools"]["name"].replace(
-        "-x86_64-linux-gnu.zip", f"-{host}.zip"
-    )
-    with ZipFile(feed / manager_asset) as bundle:
+    feed = work / "feed"
+    create_feed(feed, archive, host)
+    with tarfile.open(CACHE / jdk["name"]) as bundle:
+        bundle.extractall(work / "jdk", filter="data")
+    with ZipFile(CACHE / tools["name"]) as bundle:
         bundle.extractall(work / "bootstrap")
     manager = work / "bootstrap/cmdline-tools"
     if not host.endswith("-windows"):
@@ -111,7 +102,7 @@ def install(work: Path, archive: Path, sdk: ReleaseAsset, jdk: ReleaseAsset) -> 
     subprocess.run(
         [
             *interpreter,
-            source / "scripts/install_sdk.py",
+            ROOT / "sdk/scripts/install_sdk.py",
             "--feed",
             feed,
             "--destination",
@@ -435,22 +426,16 @@ def main() -> None:
     if not archive.is_file():
         raise FileNotFoundError(f"Build the emulator before verification: {archive}")
     inputs: Verification = json.loads((ROOT / "locks/verification.json").read_text())
-    sdk, jdk = inputs["sdk"][host], inputs["jdk"][host]
-    assets = [sdk, jdk]
+    tools, jdk = inputs["cmdline_tools"][host], inputs["jdk"][host]
+    assets = [tools, jdk]
     macos = host.endswith("-macos")
     windows = host.endswith("-windows")
     if not macos and not windows:
         assets.append(inputs["guest_kernel"][arch])
-    sdk_source = CACHE / (
-        "sdk-source-windows.tar.gz" if windows else "sdk-source.tar.gz"
-    )
-    fetch_all(
-        [(sdk_source, inputs["windows_sdk_source" if windows else "sdk_source"])]
-        + [(CACHE / entry["name"], entry) for entry in assets]
-    )
+    fetch_all([(CACHE / entry["name"], entry) for entry in assets])
     work = Path(mkdtemp(prefix="verify.", dir=OUT))
     print(f"Verification directory: {work}", flush=True)
-    emulator = install(work, archive, sdk, jdk)
+    emulator = install(work, archive, tools, jdk)
     for name in (
         "Toren1BD.obj",
         "Toren1BD.mtl",
