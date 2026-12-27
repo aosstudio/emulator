@@ -56,10 +56,10 @@ if [[ $ID == alpine ]]; then
             fi
             ;;
         package)
-            packages+=(bison build-base clang21 cmake e2fsprogs e2fsprogs-extra flex glib-dev
+            packages+=(bison build-base bzip2 clang21 cmake e2fsprogs e2fsprogs-extra flex glib-dev
                 glu-dev libpng linux-headers pulseaudio-dev libucontext-dev libunwind-dev libvpx-dev
                 libx11-dev libxcb-dev libxi-dev libxinerama-dev libxml2-dev libxrandr-dev
-                mesa-dev patch pkgconf samurai util-linux-dev zlib-dev "${qt_x11[@]}")
+                mesa-dev patch patchelf pkgconf samurai util-linux-dev xz zlib-dev "${qt_x11[@]}")
             ;;
         verify)
             packages+=(binutils bubblewrap busybox-static cpio e2fsprogs file
@@ -116,11 +116,11 @@ case "${1:?Supply a build target}" in
             libegl-dev libgl-dev libglib2.0-dev libglu1-mesa-dev libpng16-16t64 libpulse-dev
             libunwind-dev libvpx-dev libx11-dev libx11-xcb-dev libxcb1-dev
             libxi-dev libxinerama-dev libxml2-dev libxrandr-dev ninja-build
-            patch pkg-config uuid-dev zlib1g-dev)
+            patch patchelf pkg-config uuid-dev zlib1g-dev)
         ;;
     verify)
         packages+=(binutils bubblewrap busybox-static cpio e2fsprogs file libdrm2 libegl1
-            libglib2.0-0t64 libgl1 libllvm21/trixie-backports libpci3 libpng16-16t64 libpulse0 libunwind8 libvpx9 libwayland-client0
+            libglib2.0-0t64 libgl1 libllvm21/trixie-backports libpci3 libpng16-16t64 libpulse0 libsystemd0 libudev1 libunwind8 libvpx9 libwayland-client0
             libx11-6 libxi6 libxml2 libxrandr2 libxshmfence1)
         ;;
     *)

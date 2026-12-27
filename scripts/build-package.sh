@@ -331,5 +331,6 @@ else
             "$qt_runtime/plugins/${plugin}AndroidEmu.so"
     done
     sed -i 's/^Pkg.Desc=.*/Pkg.Desc=AOSStudio Emulator/' "$product/source.properties"
+    "$python" scripts/linux_runtime.py "$product"
 fi
 "$python" scripts/package.py "$product"

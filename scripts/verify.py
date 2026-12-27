@@ -14,6 +14,7 @@ from typing import TypedDict
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
+from build_common.elf import check_elf, elf_files
 from host import host_triplet
 from inputs import ROOT, ReleaseAsset, fetch_all
 from package import VERSION, package_name
@@ -23,12 +24,6 @@ CACHE = OUT / "verify-inputs"
 GUESTS = {
     "x86_64": ("x86_64", "x64", "kernel-6.12", "6.12.96-aosstudio"),
     "aarch64": ("arm64", "aarch64", "kernel-6.12-gz", "6.12.96-4k-aosstudio"),
-}
-HOST_LOADERS = {
-    "x86_64-linux-gnu": "/lib64/ld-linux-x86-64.so.2",
-    "x86_64-linux-musl": "/lib/ld-musl-x86_64.so.1",
-    "aarch64-linux-gnu": "/lib/ld-linux-aarch64.so.1",
-    "aarch64-linux-musl": "/lib/ld-musl-aarch64.so.1",
 }
 
 
@@ -362,6 +357,8 @@ def check_host_binaries(emulator: Path, host: str) -> None:
             check=True,
         )
         return
+    if not (emulator / "licenses/linux-runtime/packages.tsv").is_file():
+        raise ValueError("Missing Linux runtime package notices")
     qt = emulator / "lib64/qt"
     for relative in (
         "lib/libQt6WaylandClientAndroidEmu.so.6",
@@ -375,43 +372,7 @@ def check_host_binaries(emulator: Path, host: str) -> None:
     ):
         if not (qt / relative).is_file():
             raise ValueError(f"Missing Qt window system library: {relative}")
-    machine = {"x86_64": "Advanced Micro Devices X86-64", "aarch64": "AArch64"}[arch]
-    loader = HOST_LOADERS[host]
-    for path in sorted(emulator.rglob("*")):
-        if not path.is_file():
-            continue
-        with path.open("rb") as stream:
-            if stream.read(4) != b"\x7fELF":
-                continue
-        elf = subprocess.check_output(
-            ["readelf", "-hldVW", path], text=True, env=os.environ | {"LC_ALL": "C"}
-        )
-        if not any(
-            key.strip() == "Machine" and value.strip() == machine
-            for key, _, value in (line.partition(":") for line in elf.splitlines())
-        ):
-            raise ValueError(f"Unexpected host architecture for {path}")
-        if "Requesting program interpreter:" in elf and f"{loader}]" not in elf:
-            raise ValueError(f"Unexpected ELF interpreter for {path}")
-        if host.endswith("-musl"):
-            if "Shared library: [libc.so.6]" in elf:
-                raise ValueError(
-                    f"glibc dependency libc.so.6 in the musl package: {path}"
-                )
-            provider = ""
-            for line in elf.splitlines():
-                if dependency := re.search(r"\bFile: (\S+)\s+Cnt:", line):
-                    provider = dependency[1]
-                if version := re.search(r"\bName: (GLIBC_\S+)", line):
-                    # Alpine's AArch64 libgcc keeps this version for unwind symbols.
-                    if host == "aarch64-linux-musl" and (provider, version[1]) == (
-                        "libgcc_s.so.1",
-                        "GLIBC_2.0",
-                    ):
-                        continue
-                    raise ValueError(
-                        f"glibc version {version[1]} in the musl package: {path}"
-                    )
+    check_elf(emulator, host, elf_files(emulator))
     if arch == "x86_64":
         subprocess.run(
             ["bash", ROOT / "build-common/scripts/check-x86-64-baseline.sh", emulator],

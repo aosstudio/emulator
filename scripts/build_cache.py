@@ -50,7 +50,8 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
             "scripts/inputs.py",
         )
     ]
-    files.extend((ROOT / "build-common/python/build_common").glob("*.py"))
+    common = ROOT / "build-common/python/build_common"
+    files.extend((common / "fetch.py", common / "registry_cache.py"))
     sources: dict[str, object] = json.loads((ROOT / "locks/sources.json").read_text())
     inputs = {"source_date_epoch": sources["source_date_epoch"]}
     patches = ROOT / "patches"
@@ -97,6 +98,18 @@ def cache_name(stage: str, host: str, archive: Path) -> str:
             files.extend(patches.glob(f"{prefix}-*.patch"))
     else:
         inputs["core"] = sources["core"]
+        if "-linux-" in host:
+            files.extend(
+                (
+                    ROOT / "scripts/linux_runtime.py",
+                    common / "linux_runtime.py",
+                    common / "elf.py",
+                    common / "native.py",
+                    ROOT / f"build-common/linux-runtime/{host}.tsv",
+                )
+            )
+            if host.endswith("-musl"):
+                files.append(ROOT / "build-common/linux-runtime/musl-notices.tsv")
         inputs["virtualscene"] = sources["virtualscene"]
         scene = ROOT / "assets/virtualscene"
         files.extend(
