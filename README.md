@@ -4,9 +4,9 @@ AOSStudio Emulator is a standalone desktop emulator built from pinned public sou
 
 ## Host targets
 
-- `x86_64-linux-gnu`
+- `x86_64-linux-gnu` (glibc 2.38 or later)
 - `x86_64-linux-musl`
-- `aarch64-linux-gnu`
+- `aarch64-linux-gnu` (glibc 2.38 or later)
 - `aarch64-linux-musl`
 - `aarch64-macos`
 - `x86_64-macos`
@@ -15,7 +15,9 @@ AOSStudio Emulator is a standalone desktop emulator built from pinned public sou
 
 The macOS packages support macOS 12 or later.
 
-On Linux, the emulator opens a native Wayland window in a Wayland session and uses X11/XCB in an X11 session. Set `QT_QPA_PLATFORM=xcb` to use XWayland on a Wayland desktop. Native Wayland requires the host Wayland client, cursor, and EGL libraries. The glibc builds also require `libxml2.so.2`.
+Linux glibc builds require a systemd distribution providing `libsystemd.so.0` and `libudev.so.1`.
+
+On Linux, the emulator opens a native Wayland window in a Wayland session and uses X11/XCB in an X11 session. Set `QT_QPA_PLATFORM=xcb` to use XWayland on a Wayland desktop. Keep the extracted directory intact so the launcher and its tools can find their bundled libraries.
 
 On Windows, enable Windows Hypervisor Platform. On x86-64, use Windows 10 version 2004 or later. On ARM64, use Windows 11 24H2 with the April 2025 optional update or a later cumulative update. ARM64 AVDs always cold boot on Windows. Quick Boot is unavailable because the WHPX backend cannot save or restore the virtual interrupt controller's state. [WHPX requirements](https://www.qemu.org/docs/master/system/whpx.html)
 

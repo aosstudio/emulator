@@ -46,7 +46,11 @@ sudo bash ci/host-deps.sh package
 make package JOBS="$(nproc)"
 ```
 
-The emulator ZIP is `out/dist/aosstudio-emulator-37.3.10-<host>.zip`. Run `make package-name` to print its filename. The ZIP includes the component license notices. The release's source revision records the build input locks. The package includes the default 3D camera scene and four fallback media files. The fallback videos are stored as H.264 MP4 inputs so each host packages the same bytes. Asset credits are included under `emulator/licenses/virtualscene/`. Verification installs the ZIP through an isolated SDK Manager repository, checks the architecture and libc of the payload, and boots the matching guest kernel with the packaged headless executable. The musl builds load X11 and XCB libraries from the host's package manager.
+The emulator ZIP is `out/dist/aosstudio-emulator-37.3.10-<host>.zip`. Run `make package-name` to print its filename. The ZIP includes the component license notices. The release's source revision records the build input locks. The package includes the default 3D camera scene and four fallback media files. The fallback videos are stored as H.264 MP4 inputs so each host packages the same bytes. Asset credits are included under `emulator/licenses/virtualscene/`. Verification installs the ZIP through an isolated SDK Manager repository, checks the architecture and libc of the payload, and boots the matching guest kernel with the packaged headless executable.
+
+The package step follows ELF imports recursively and gives each consumer a relative search path. The Linux ZIP carries its private libraries under `lib64/runtime` and their notices under `licenses/linux-runtime`. Verification checks that every dependency outside the host libc, loader and GNU host systemd libraries resolves inside the extracted package, even when the build machine has the same library installed.
+
+The [build-common submodule](../build-common) supplies the Linux package and notice tables. Packaging selects the rows marked `emulator`.
 
 ```bash
 sudo bash ci/host-deps.sh verify
